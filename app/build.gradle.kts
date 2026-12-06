@@ -15,6 +15,23 @@ android {
         versionName = "1.0.0"
     }
 
+    if (!gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a")
+                isUniversalApk = false
+            }
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
