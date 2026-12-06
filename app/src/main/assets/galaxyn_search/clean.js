@@ -8,6 +8,10 @@
       '[class*="logo" i]',
       '[data-testid*="logo" i]',
       'button[aria-label*="menu" i]',
+      'footer',
+      '[class*="footer" i]',
+      '[id*="footer" i]',
+      '[class*="feedback" i]',
       '#logo',
       '[aria-label="Google"]',
       '#gb'
@@ -22,6 +26,12 @@
     document.querySelectorAll('header').forEach(function (hdr) {
       if (!hdr.querySelector('input')) {
         hdr.style.setProperty('display', 'none', 'important');
+      }
+    });
+    document.querySelectorAll('button, a, div').forEach(function (el) {
+      var txt = (el.innerText || '').trim();
+      if (txt === 'Comentarios' || txt.indexOf('© 2026 Startpage') !== -1) {
+        el.style.setProperty('display', 'none', 'important');
       }
     });
   }
