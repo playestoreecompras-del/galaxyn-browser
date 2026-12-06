@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.galaxyn.browser"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.galaxyn.browser"
