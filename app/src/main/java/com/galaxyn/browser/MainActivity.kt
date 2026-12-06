@@ -1,63 +1,25 @@
 package com.galaxyn.browser
 
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.*
-import java.net.URL
-import java.util.Locale
-
-private val SpaceBg = Color(0xFF131223)
-private val GlassCard = Color(0xFF1E1C38)
-private val GlassBorder = Color(0xFF33305C)
-private val GalaxyPurple = Color(0xFF9353F6)
-private val GalaxyBlue = Color(0xFF457BF7)
-private val CometCyan = Color(0xFF2CE2F2)
-private val TextWhite = Color(0xFFFFFFFF)
-private val TextMuted = Color(0xFFA6A4C2)
 
 data class PendingExtensionPrompt(
     val name: String,
@@ -98,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private fun GalaxynApp() {
         val context = LocalContext.current
         val focusManager = LocalFocusManager.current
+        val activeSession = session
 
         var isHome by remember { mutableStateOf(true) }
         var showStore by remember { mutableStateOf(false) }
@@ -116,8 +79,10 @@ class MainActivity : ComponentActivity() {
         fun refreshInstalled() {
             runtime.webExtensionController.list().then({ list ->
                 runOnUiThread { installedExtensions = list ?: emptyList() }
-                null
-            }, { _ -> null })
+                GeckoResult.fromValue(Unit)
+            }, { _ ->
+                GeckoResult.fromValue(Unit)
+            })
         }
 
         fun navigateTo(raw: String) {
@@ -132,11 +97,11 @@ class MainActivity : ComponentActivity() {
             showStore = false
             urlInput = target
             focusManager.clearFocus()
-            session.load(GeckoSession.Loader().uri(target))
+            activeSession.load(GeckoSession.Loader().uri(target))
         }
 
         DisposableEffect(Unit) {
-            session.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            activeSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
                 override fun onLocationChange(
                     session: GeckoSession,
                     url: String?,
@@ -161,13 +126,13 @@ class MainActivity : ComponentActivity() {
 
                 override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                     runOnUiThread {
-                        session.load(GeckoSession.Loader().uri(uri))
+                        activeSession.load(GeckoSession.Loader().uri(uri))
                     }
                     return null
                 }
             }
 
-            session.progressDelegate = object : GeckoSession.ProgressDelegate {
+            activeSession.progressDelegate = object : GeckoSession.ProgressDelegate {
                 override fun onPageStart(session: GeckoSession, url: String) {
                     runOnUiThread {
                         isLoading = true
@@ -194,7 +159,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            session.contentDelegate = object : GeckoSession.ContentDelegate {
+            activeSession.contentDelegate = object : GeckoSession.ContentDelegate {
                 override fun onTitleChange(session: GeckoSession, title: String?) {
                     runOnUiThread {
                         if (!title.isNullOrBlank()) pageTitle = title
@@ -238,7 +203,7 @@ class MainActivity : ComponentActivity() {
         BackHandler(enabled = showStore || !isHome || canGoBack) {
             when {
                 showStore -> showStore = false
-                canGoBack && !isHome -> session.goBack()
+                canGoBack && !isHome -> activeSession.goBack()
                 !isHome -> {
                     isHome = true
                     urlInput = ""
@@ -261,7 +226,6 @@ class MainActivity : ComponentActivity() {
                     .systemBarsPadding()
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-
                     if (!isHome && isLoading && progress in 1..99) {
                         Box(
                             modifier = Modifier
@@ -287,7 +251,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize(),
                             factory = { ctx ->
                                 GeckoView(ctx).apply {
-                                    setSession(session)
+                                    setSession(activeSession)
                                 }
                             }
                         )
@@ -323,19 +287,19 @@ class MainActivity : ComponentActivity() {
                         onUrlChange = { urlInput = it },
                         onUrlSubmit = { navigateTo(urlInput) },
                         onBack = {
-                            if (canGoBack) session.goBack() else {
+                            if (canGoBack) activeSession.goBack() else {
                                 isHome = true
                                 urlInput = ""
                             }
                         },
-                        onForward = { if (canGoForward) session.goForward() },
+                        onForward = { if (canGoForward) activeSession.goForward() },
                         onHome = {
                             isHome = true
                             urlInput = ""
                         },
                         onReload = {
                             if (!isHome) {
-                                if (isLoading) session.stop() else session.reload()
+                                if (isLoading) activeSession.stop() else activeSession.reload()
                             }
                         },
                         onOpenStore = {
@@ -360,7 +324,7 @@ class MainActivity : ComponentActivity() {
                                     ).show()
                                     refreshInstalled()
                                 }
-                                null
+                                GeckoResult.fromValue(Unit)
                             }, { err ->
                                 runOnUiThread {
                                     Toast.makeText(
@@ -369,7 +333,7 @@ class MainActivity : ComponentActivity() {
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
-                                null
+                                GeckoResult.fromValue(Unit)
                             })
                         },
                         onUninstall = { ext ->
@@ -378,8 +342,10 @@ class MainActivity : ComponentActivity() {
                                     Toast.makeText(context, "Extensión eliminada", Toast.LENGTH_SHORT).show()
                                     refreshInstalled()
                                 }
-                                null
-                            }, { _ -> null })
+                                GeckoResult.fromValue(Unit)
+                            }, { _ ->
+                                GeckoResult.fromValue(Unit)
+                            })
                         }
                     )
                 }
@@ -451,40 +417,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-@Composable
-private fun GalaxynHomeScreen(
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-    onSearchSubmit: () -> Unit,
-    onQuickLink: (String) -> Unit,
-    onOpenStore: () -> Unit,
-    installedCount: Int
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.galaxyn_logo),
-            contentDescription = "Logo Galaxyn",
-            modifier = Modifier
-                .size(110.dp)
-                .clip(RoundedCornerShape(26.dp)),
-            contentScale = ContentScale.Crop
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        Text(
-            text = "Galaxyn",
-            color = TextWhite,
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Navegador moderno con extensiones reales",
-            color = TextMuted
+// FIN_MAIN_ACTIVITY
