@@ -22,10 +22,15 @@ internal object GalaxynEngine {
     const val CLEANER_ID = "searchcleaner@galaxyn.browser"
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    fun displayUrlOrQuery(url: String): String {
+    fun displayUrlOrQuery(url: String, currentShown: String = ""): String {
         val uri = Uri.parse(url)
-        if (url.contains("startpage.com/sp/search")) {
+        if (url.contains("startpage.com")) {
             uri.getQueryParameter("query")?.takeIf { it.isNotBlank() }?.let { return it }
+            uri.getQueryParameter("q")?.takeIf { it.isNotBlank() }?.let { return it }
+            if (currentShown.isNotBlank() && !currentShown.contains("startpage.com")) {
+                return currentShown
+            }
+            return "Búsqueda en Galaxyn"
         }
         if (url.contains("mojeek.com/search")) {
             uri.getQueryParameter("q")?.takeIf { it.isNotBlank() }?.let { return it }
@@ -86,9 +91,11 @@ internal object GalaxynEngine {
             ) {
                 mainHandler.post {
                     if (!url.isNullOrBlank()) {
-                        val shown = displayUrlOrQuery(url)
                         updateTab(tabId) {
-                            if (it.isHome) it else it.copy(url = url, inputText = shown)
+                            if (it.isHome) it else {
+                                val shown = displayUrlOrQuery(url, it.inputText)
+                                it.copy(url = url, inputText = shown)
+                            }
                         }
                         if (!isIncognito) onRecordHistory(tabId, url)
                     }
