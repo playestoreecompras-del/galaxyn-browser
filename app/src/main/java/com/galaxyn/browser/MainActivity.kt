@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
 
         if (!builtInInstalled) {
             builtInInstalled = true
-            runtime.webExtensionController.ensureBuiltIn("resource://android/assets/galaxyn_search/", GalaxynEngine.CLEANER_ID)
+            GalaxynEngine.initBuiltInBridge(applicationContext, runtime)
         }
         incomingExternalUrl = intent?.dataString
         setContent { GalaxynApp() }
@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
         var isFullScreen by remember { mutableStateOf(false) }
 
         var installedExtensions by remember { mutableStateOf<List<WebExtension>>(emptyList()) }
+        var zipExtensions by remember { mutableStateOf(GalaxynZipStore.loadAll(context)) }
         val extensionActions = remember { mutableStateMapOf<String, WebExtension.Action>() }
         var popupExtension by remember { mutableStateOf<Pair<String, GeckoSession>?>(null) }
         var pendingPrompt by remember { mutableStateOf<PendingExtensionPrompt?>(null) }
@@ -105,6 +106,7 @@ class MainActivity : ComponentActivity() {
         }
 
         fun refreshInstalled() {
+            zipExtensions = GalaxynZipStore.loadAll(context)
             GalaxynEngine.refreshExtensions(runtime) { list ->
                 installedExtensions = list
                 val curr = tabs.firstOrNull { it.id == activeTabId }?.let { sessions[it.id] }
@@ -156,6 +158,12 @@ class MainActivity : ComponentActivity() {
             createNewTab(false)
         }
 
+        fun closeCurrentPopup() {
+            ZipPopupServer.stop()
+            popupExtension?.second?.close()
+            popupExtension = null
+        }
+
         val activeTab = tabs.firstOrNull { it.id == activeTabId }
         val activeSession = activeTab?.let { sessions[it.id] }
         val isIncognito = activeTab?.isIncognito == true
@@ -179,9 +187,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) {
-                GalaxynEngine.installFromLocalUri(context, runtime, uri) { refreshInstalled() }
-            }
+            if (uri != null) GalaxynEngine.installFromLocalUri(context, runtime, uri) { refreshInstalled() }
         }
 
         fun launchVoiceSearch() {
@@ -214,13 +220,13 @@ class MainActivity : ComponentActivity() {
             if (tabs.isEmpty()) createNewTab(false)
             GalaxynEngine.setupExtensionPrompt(runtime) { pendingPrompt = it }
             refreshInstalled()
-            onDispose { sessions.values.forEach { it.close() }; sessions.clear() }
+            onDispose { ZipPopupServer.stop(); sessions.values.forEach { it.close() }; sessions.clear() }
         }
 
         val anyOverlay = showMenu || showTabs || showStore || showBookmarks || showHistory || showClearData || showDownloads || showSettings || showFindBar || popupExtension != null
         BackHandler(enabled = anyOverlay || isFullScreen || (activeTab != null && (!activeTab.isHome || activeTab.canGoBack))) {
             when {
-                popupExtension != null -> { popupExtension?.second?.close(); popupExtension = null }
+                popupExtension != null -> closeCurrentPopup()
                 isFullScreen -> isFullScreen = false
                 showMenu -> showMenu = false
                 showFindBar -> { showFindBar = false; findQuery = ""; activeSession?.finder?.clear() }
@@ -244,9 +250,7 @@ class MainActivity : ComponentActivity() {
                 if (activeTab != null && activeSession != null) {
                     val isSearchPage = activeTab.url.contains("startpage.com")
                     Column(modifier = Modifier.fillMaxSize()) {
-                        if (!isFullScreen && !activeTab.isHome && isSearchPage) {
-                            GalaxynSearchHeader(colors)
-                        }
+                        if (!isFullScreen && !activeTab.isHome && isSearchPage) GalaxynSearchHeader(colors)
                         if (!isFullScreen && !activeTab.isHome && !isSearchPage) {
                             TopAddressBar(
                                 colors = colors, tabState = activeTab,
@@ -285,7 +289,7 @@ class MainActivity : ComponentActivity() {
                                     onVoiceSearch = { launchVoiceSearch() },
                                     onQuickLink = { navigateTo(it) },
                                     onOpenStore = { refreshInstalled(); showStore = true },
-                                    installedCount = installedExtensions.size
+                                    installedCount = installedExtensions.size + zipExtensions.size
                                 )
                             }
                         }
@@ -307,16 +311,19 @@ class MainActivity : ComponentActivity() {
                     colors = colors, runtime = runtime, storage = storage, activeTab = activeTab, activeSession = activeSession,
                     tabs = tabs, sessions = sessions, activeTabId = activeTabId, bookmarks = bookmarks, history = history,
                     downloads = downloads, settings = settings, installedExtensions = installedExtensions,
-                    extensionActions = extensionActions, popupExtension = popupExtension, pendingPrompt = pendingPrompt,
-                    showMenu = showMenu, showTabs = showTabs, showStore = showStore, showBookmarks = showBookmarks,
-                    showHistory = showHistory, showClearData = showClearData, showDownloads = showDownloads, showSettings = showSettings,
+                    zipExtensions = zipExtensions, extensionActions = extensionActions, popupExtension = popupExtension,
+                    pendingPrompt = pendingPrompt, showMenu = showMenu, showTabs = showTabs, showStore = showStore,
+                    showBookmarks = showBookmarks, showHistory = showHistory, showClearData = showClearData,
+                    showDownloads = showDownloads, showSettings = showSettings,
                     onUpdateTab = ::updateTab, onSelectTab = { id -> activeTabId = id; showTabs = false; bindAllExtensionActions(sessions[id]) },
                     onCloseTab = ::closeTab, onCloseAllTabs = ::closeAllTabs, onNewTab = ::createNewTab, onNavigate = ::navigateTo,
                     onBookmarksChanged = { bookmarks = it }, onHistoryChanged = { history = it },
                     onDownloadsChanged = { downloads = it }, onSettingsChanged = { settings = it },
                     onRefreshExtensions = ::refreshInstalled,
                     onPickLocalExtension = { filePickerLauncher.launch(arrayOf("*/*")) },
-                    onClosePopup = { popupExtension?.second?.close(); popupExtension = null },
+                    onOpenPopupSession = { title, pop -> popupExtension = Pair(title, pop) },
+                    onClosePopup = ::closeCurrentPopup,
+                    onUninstallZip = { z -> zipExtensions = GalaxynZipStore.removeZip(context, z.id); Toast.makeText(context, "Extensión eliminada", Toast.LENGTH_SHORT).show() },
                     onClearPrompt = { pendingPrompt = null },
                     onOpenFindBar = { showFindBar = true },
                     onSetOverlay = { key, value ->
