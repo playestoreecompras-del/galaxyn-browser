@@ -1,4 +1,10 @@
 (function () {
+  try {
+    browser.runtime.sendMessage({ type: "injectZip", url: location.href });
+  } catch (e) {}
+
+  if (!/startpage\.com|mojeek\.com|google\.com/i.test(location.hostname)) return;
+
   function limpiarLogos() {
     var selectores = [
       'a[href="/"]',
@@ -18,15 +24,11 @@
     ];
     selectores.forEach(function (sel) {
       document.querySelectorAll(sel).forEach(function (el) {
-        if (!el.closest('form')) {
-          el.style.setProperty('display', 'none', 'important');
-        }
+        if (!el.closest('form')) el.style.setProperty('display', 'none', 'important');
       });
     });
     document.querySelectorAll('header').forEach(function (hdr) {
-      if (!hdr.querySelector('input')) {
-        hdr.style.setProperty('display', 'none', 'important');
-      }
+      if (!hdr.querySelector('input')) hdr.style.setProperty('display', 'none', 'important');
     });
     document.querySelectorAll('button, a, div').forEach(function (el) {
       var txt = (el.innerText || '').trim();
