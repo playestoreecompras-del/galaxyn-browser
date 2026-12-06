@@ -17,15 +17,9 @@ jobs:
           if [ ! -f "$ICON_IMG" ]; then
             ICON_IMG=$(ls *.png *.jpg *.jpeg 2>/dev/null | head -n 1)
           fi
-          HOME_IMG=$(ls *.png *.jpg *.jpeg 2>/dev/null | grep -v "IMG_20261206_122802_600.png" | head -n 1)
-          if [ -z "$HOME_IMG" ]; then
-            HOME_IMG="$ICON_IMG"
-          fi
           if [ -n "$ICON_IMG" ]; then
             convert "$ICON_IMG" -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || cp "$ICON_IMG" app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          fi
-          if [ -n "$HOME_IMG" ]; then
-            convert "$HOME_IMG" -resize '800x800>' app/src/main/res/drawable/galaxyn_logo.png 2>/dev/null || cp "$HOME_IMG" app/src/main/res/drawable/galaxyn_logo.png
+            convert "$ICON_IMG" -alpha set -fuzz 14% -transparent "#131223" -trim +repage -resize '512x512>' PNG32:app/src/main/res/drawable/galaxyn_logo.png 2>/dev/null || cp "$ICON_IMG" app/src/main/res/drawable/galaxyn_logo.png
           fi
 
       - name: Setup Java 17
