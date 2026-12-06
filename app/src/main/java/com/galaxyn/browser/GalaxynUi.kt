@@ -66,8 +66,71 @@ internal data class TabUiState(
     val isLoading: Boolean = false,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
-    val isSecure: Boolean = true
+    val isSecure: Boolean = true,
+    val desktopMode: Boolean = false
 )
+
+@Composable
+internal fun GalaxynSearchHeader(colors: GalaxynPalette) {
+    Surface(
+        color = colors.bg,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.galaxyn_logo),
+                contentDescription = "Galaxyn",
+                modifier = Modifier.height(34.dp),
+                contentScale = ContentScale.Fit
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FindInPageBar(
+    colors: GalaxynPalette,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(
+        color = colors.surface,
+        border = BorderStroke(1.2.dp, colors.border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Buscar en la página...", color = colors.textMuted, fontSize = 13.sp) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.bg,
+                    unfocusedContainerColor = colors.bg,
+                    focusedBorderColor = colors.border,
+                    unfocusedBorderColor = colors.border,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onPrev) { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Anterior", tint = colors.textPrimary) }
+            IconButton(onClick = onNext) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Siguiente", tint = colors.textPrimary) }
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = colors.textPrimary) }
+        }
+    }
+}
 
 @Composable
 internal fun GalaxynHomeScreen(
@@ -76,6 +139,7 @@ internal fun GalaxynHomeScreen(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
+    onVoiceSearch: () -> Unit,
     onQuickLink: (String) -> Unit,
     onOpenStore: () -> Unit,
     installedCount: Int
@@ -91,24 +155,15 @@ internal fun GalaxynHomeScreen(
         Image(
             painter = painterResource(id = R.drawable.galaxyn_logo),
             contentDescription = "Logo Galaxyn",
-            modifier = Modifier
-                .fillMaxWidth(0.74f)
-                .heightIn(max = 125.dp),
+            modifier = Modifier.fillMaxWidth(0.74f).heightIn(max = 125.dp),
             contentScale = ContentScale.Fit
         )
 
         Spacer(Modifier.height(10.dp))
 
         if (isIncognito) {
-            Surface(
-                shape = CircleShape,
-                color = colors.surface,
-                border = BorderStroke(1.2.dp, colors.border)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            Surface(shape = CircleShape, color = colors.surface, border = BorderStroke(1.2.dp, colors.border)) {
+                Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = colors.primaryBlue, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Modo Incógnito", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -123,6 +178,11 @@ internal fun GalaxynHomeScreen(
             onValueChange = onSearchChange,
             placeholder = { Text(if (isIncognito) "Búsqueda privada..." else "Busca o escribe una dirección web...", color = colors.textMuted) },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.primaryBlue) },
+            trailingIcon = {
+                IconButton(onClick = onVoiceSearch) {
+                    Icon(Icons.Rounded.Mic, contentDescription = "Buscar por voz", tint = colors.primaryBlue)
+                }
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { onSearchSubmit() }),
@@ -141,10 +201,7 @@ internal fun GalaxynHomeScreen(
 
         Spacer(Modifier.height(22.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             QuickTile(colors, "Wikipedia", "https://es.wikipedia.org", Icons.Rounded.MenuBook, onQuickLink)
             QuickTile(colors, "Videos", "https://m.youtube.com", Icons.Rounded.PlayArrow, onQuickLink)
             QuickTile(colors, "Noticias", "https://es.wikinews.org", Icons.Rounded.Newspaper, onQuickLink)
@@ -160,15 +217,9 @@ internal fun GalaxynHomeScreen(
             border = BorderStroke(1.5.dp, colors.border),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.primaryBlue),
+                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(colors.primaryBlue),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.Extension, contentDescription = null, tint = Color.White)
@@ -199,10 +250,7 @@ private fun QuickTile(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onClick(url) }
-            .padding(8.dp)
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onClick(url) }.padding(8.dp)
     ) {
         Box(
             modifier = Modifier
@@ -220,24 +268,31 @@ private fun QuickTile(
 }
 
 @Composable
-internal fun BottomNavigationBar(
+internal fun BrowserNavigationBar(
     colors: GalaxynPalette,
+    isBottom: Boolean,
     tabCount: Int,
     tabState: TabUiState,
-    extensionCount: Int,
     onUrlChange: (String) -> Unit,
     onUrlSubmit: () -> Unit,
+    onVoiceSearch: () -> Unit,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onHome: () -> Unit,
     onReload: () -> Unit,
     onOpenTabs: () -> Unit,
-    onOpenStore: () -> Unit
+    onOpenMenu: () -> Unit
 ) {
+    val barShape = if (isBottom) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    } else {
+        RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+    }
+
     Surface(
         color = colors.surface,
         border = BorderStroke(1.dp, colors.border),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = barShape,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -255,13 +310,18 @@ internal fun BottomNavigationBar(
                         )
                     },
                     trailingIcon = {
-                        IconButton(onClick = onReload) {
-                            Icon(
-                                imageVector = if (tabState.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                                contentDescription = "Recargar",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Row {
+                            IconButton(onClick = onVoiceSearch) {
+                                Icon(Icons.Rounded.Mic, contentDescription = "Voz", tint = colors.primaryBlue, modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = onReload) {
+                                Icon(
+                                    imageVector = if (tabState.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                    contentDescription = "Recargar",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -321,18 +381,8 @@ internal fun BottomNavigationBar(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                BadgedBox(
-                    badge = {
-                        if (extensionCount > 0) {
-                            Badge(containerColor = colors.primaryBlue) {
-                                Text(text = "$extensionCount", color = Color.White, fontSize = 10.sp)
-                            }
-                        }
-                    }
-                ) {
-                    IconButton(onClick = onOpenStore) {
-                        Icon(Icons.Rounded.Extension, contentDescription = "Extensiones", tint = colors.primaryBlue)
-                    }
+                IconButton(onClick = onOpenMenu) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Menú", tint = colors.textPrimary)
                 }
             }
         }
