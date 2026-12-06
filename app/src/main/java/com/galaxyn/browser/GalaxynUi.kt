@@ -466,6 +466,7 @@ internal fun GalaxynStoreOverlay(
 }
 
 @Composable
+@Composable
 private fun AddonStoreCard(
     addon: StoreAddon,
     isInstalled: Boolean,
@@ -500,4 +501,64 @@ private fun AddonStoreCard(
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCorn
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SpaceBg),
+                contentAlignment = Alignment.Center
+            ) {
+                if (iconBitmap != null) {
+                    Image(
+                        bitmap = iconBitmap!!,
+                        contentDescription = addon.name,
+                        modifier = Modifier.size(38.dp)
+                    )
+                } else {
+                    Icon(Icons.Rounded.Extension, contentDescription = null, tint = CometCyan)
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = addon.name,
+                    color = TextWhite,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = addon.summary,
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "★ ${String.format(Locale.US, "%.1f", addon.rating)} · ${addon.users} usuarios",
+                    color = CometCyan,
+                    fontSize = 11.sp
+                )
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            Button(
+                onClick = onInstall,
+                enabled = !isInstalled,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GalaxyPurple,
+                    disabledContainerColor = GlassBorder
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (isInstalled) "Lista" else "Instalar",
+                    color = TextWhite,
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+// FIN_GALAXYN_UI
