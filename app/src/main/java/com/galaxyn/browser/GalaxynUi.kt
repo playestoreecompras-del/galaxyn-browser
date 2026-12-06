@@ -1,14 +1,11 @@
 package com.galaxyn.browser
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -18,40 +15,64 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.mozilla.geckoview.WebExtension
-import java.net.URL
-import java.util.Locale
 
-internal val SpaceBg = Color(0xFF131223)
-internal val GlassCard = Color(0xFF1E1C38)
-internal val GlassBorder = Color(0xFF33305C)
-internal val GalaxyPurple = Color(0xFF9353F6)
-internal val GalaxyBlue = Color(0xFF457BF7)
-internal val CometCyan = Color(0xFF2CE2F2)
-internal val TextWhite = Color(0xFFFFFFFF)
-internal val TextMuted = Color(0xFFA6A4C2)
+internal data class GalaxynPalette(
+    val bg: Color,
+    val surface: Color,
+    val border: Color,
+    val primaryBlue: Color,
+    val textPrimary: Color,
+    val textMuted: Color
+)
+
+internal val NormalPalette = GalaxynPalette(
+    bg = Color(0xFFFFFFFF),
+    surface = Color(0xFFF4F8FF),
+    border = Color(0xFF2563EB),
+    primaryBlue = Color(0xFF2563EB),
+    textPrimary = Color(0xFF0F172A),
+    textMuted = Color(0xFF475569)
+)
+
+internal val IncognitoPalette = GalaxynPalette(
+    bg = Color(0xFF05060A),
+    surface = Color(0xFF0D111C),
+    border = Color(0xFF3B82F6),
+    primaryBlue = Color(0xFF3B82F6),
+    textPrimary = Color(0xFFFFFFFF),
+    textMuted = Color(0xFF94A3B8)
+)
+
+internal data class TabUiState(
+    val id: Long,
+    val isIncognito: Boolean,
+    val isHome: Boolean = true,
+    val title: String = "Nueva pestaña",
+    val url: String = "",
+    val inputText: String = "",
+    val progress: Int = 0,
+    val isLoading: Boolean = false,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val isSecure: Boolean = true
+)
 
 @Composable
 internal fun GalaxynHomeScreen(
+    colors: GalaxynPalette,
+    isIncognito: Boolean,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
@@ -62,6 +83,7 @@ internal fun GalaxynHomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.bg)
             .padding(horizontal = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -70,43 +92,49 @@ internal fun GalaxynHomeScreen(
             painter = painterResource(id = R.drawable.galaxyn_logo),
             contentDescription = "Logo Galaxyn",
             modifier = Modifier
-                .size(110.dp)
-                .clip(RoundedCornerShape(26.dp)),
-            contentScale = ContentScale.Crop
+                .fillMaxWidth(0.74f)
+                .heightIn(max = 125.dp),
+            contentScale = ContentScale.Fit
         )
 
         Spacer(Modifier.height(10.dp))
 
-        Text(
-            text = "Galaxyn",
-            color = TextWhite,
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Navegador moderno con extensiones reales",
-            color = TextMuted,
-            fontSize = 13.sp
-        )
+        if (isIncognito) {
+            Surface(
+                shape = CircleShape,
+                color = colors.surface,
+                border = BorderStroke(1.2.dp, colors.border)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = colors.primaryBlue, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Modo Incógnito", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(22.dp))
 
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchChange,
-            placeholder = { Text("Busca o escribe una dirección web...", color = TextMuted) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = CometCyan) },
+            placeholder = { Text(if (isIncognito) "Búsqueda privada..." else "Busca o escribe una dirección web...", color = colors.textMuted) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.primaryBlue) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { onSearchSubmit() }),
             shape = RoundedCornerShape(28.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = GlassCard,
-                unfocusedContainerColor = GlassCard,
-                focusedBorderColor = CometCyan,
-                unfocusedBorderColor = GlassBorder,
-                focusedTextColor = TextWhite,
-                unfocusedTextColor = TextWhite
+                focusedContainerColor = colors.surface,
+                unfocusedContainerColor = colors.surface,
+                focusedBorderColor = colors.border,
+                unfocusedBorderColor = colors.border,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
+                cursorColor = colors.primaryBlue
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -117,19 +145,19 @@ internal fun GalaxynHomeScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            QuickTile("Google", "https://www.google.com", Icons.Rounded.Public, onQuickLink)
-            QuickTile("YouTube", "https://m.youtube.com", Icons.Rounded.PlayArrow, onQuickLink)
-            QuickTile("Wikipedia", "https://es.wikipedia.org", Icons.Rounded.MenuBook, onQuickLink)
-            QuickTile("Noticias", "https://news.google.com", Icons.Rounded.Newspaper, onQuickLink)
+            QuickTile(colors, "Wikipedia", "https://es.wikipedia.org", Icons.Rounded.MenuBook, onQuickLink)
+            QuickTile(colors, "Videos", "https://m.youtube.com", Icons.Rounded.PlayArrow, onQuickLink)
+            QuickTile(colors, "Noticias", "https://es.wikinews.org", Icons.Rounded.Newspaper, onQuickLink)
+            QuickTile(colors, "GitHub", "https://github.com", Icons.Rounded.Code, onQuickLink)
         }
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(24.dp))
 
         Surface(
             onClick = onOpenStore,
             shape = RoundedCornerShape(22.dp),
-            color = GlassCard,
-            border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(GalaxyPurple, CometCyan))),
+            color = colors.surface,
+            border = BorderStroke(1.5.dp, colors.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -140,27 +168,22 @@ internal fun GalaxynHomeScreen(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(GalaxyPurple, GalaxyBlue))),
+                        .background(colors.primaryBlue),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Extension, contentDescription = null, tint = TextWhite)
+                    Icon(Icons.Rounded.Extension, contentDescription = null, tint = Color.White)
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Galaxyn Extension Store",
-                        color = TextWhite,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
+                    Text("Galaxyn Extension Store", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(
                         text = if (installedCount == 0) "uBlock Origin, Dark Reader y +26,000 extensiones"
                         else "$installedCount extensión(es) activa(s) · Toca para explorar",
-                        color = TextMuted,
+                        color = colors.textMuted,
                         fontSize = 12.sp
                     )
                 }
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = CometCyan)
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.primaryBlue)
             }
         }
     }
@@ -168,6 +191,7 @@ internal fun GalaxynHomeScreen(
 
 @Composable
 private fun QuickTile(
+    colors: GalaxynPalette,
     label: String,
     url: String,
     icon: ImageVector,
@@ -184,25 +208,22 @@ private fun QuickTile(
             modifier = Modifier
                 .size(52.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(GlassCard)
-                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)),
+                .background(colors.surface)
+                .border(1.5.dp, colors.border, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = label, tint = CometCyan)
+            Icon(icon, contentDescription = label, tint = colors.primaryBlue)
         }
         Spacer(Modifier.height(6.dp))
-        Text(text = label, color = TextMuted, fontSize = 11.sp)
+        Text(text = label, color = colors.textMuted, fontSize = 11.sp)
     }
 }
 
 @Composable
 internal fun BottomNavigationBar(
-    isHome: Boolean,
-    urlText: String,
-    isSecure: Boolean,
-    isLoading: Boolean,
-    canGoBack: Boolean,
-    canGoForward: Boolean,
+    colors: GalaxynPalette,
+    tabCount: Int,
+    tabState: TabUiState,
     extensionCount: Int,
     onUrlChange: (String) -> Unit,
     onUrlSubmit: () -> Unit,
@@ -210,35 +231,35 @@ internal fun BottomNavigationBar(
     onForward: () -> Unit,
     onHome: () -> Unit,
     onReload: () -> Unit,
+    onOpenTabs: () -> Unit,
     onOpenStore: () -> Unit
 ) {
     Surface(
-        color = GlassCard,
-        tonalElevation = 8.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(0.5.dp, GlassBorder)
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.border),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            if (!isHome) {
+            if (!tabState.isHome) {
                 OutlinedTextField(
-                    value = urlText,
+                    value = tabState.inputText,
                     onValueChange = onUrlChange,
                     singleLine = true,
                     leadingIcon = {
                         Icon(
-                            imageVector = if (isSecure) Icons.Rounded.Lock else Icons.Rounded.Public,
+                            imageVector = if (tabState.isSecure) Icons.Rounded.Lock else Icons.Rounded.Public,
                             contentDescription = null,
-                            tint = if (isSecure) CometCyan else TextMuted,
+                            tint = colors.primaryBlue,
                             modifier = Modifier.size(18.dp)
                         )
                     },
                     trailingIcon = {
                         IconButton(onClick = onReload) {
                             Icon(
-                                imageVector = if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                imageVector = if (tabState.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
                                 contentDescription = "Recargar",
-                                tint = TextWhite,
+                                tint = colors.textPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -247,12 +268,12 @@ internal fun BottomNavigationBar(
                     keyboardActions = KeyboardActions(onGo = { onUrlSubmit() }),
                     shape = RoundedCornerShape(22.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SpaceBg,
-                        unfocusedContainerColor = SpaceBg,
-                        focusedBorderColor = GalaxyPurple,
-                        unfocusedBorderColor = GlassBorder,
-                        focusedTextColor = TextWhite,
-                        unfocusedTextColor = TextWhite
+                        focusedContainerColor = colors.bg,
+                        unfocusedContainerColor = colors.bg,
+                        focusedBorderColor = colors.border,
+                        unfocusedBorderColor = colors.border,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -264,298 +285,55 @@ internal fun BottomNavigationBar(
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, enabled = !isHome || canGoBack) {
+                IconButton(onClick = onBack, enabled = !tabState.isHome || tabState.canGoBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Atrás",
-                        tint = if (!isHome || canGoBack) TextWhite else TextMuted.copy(alpha = 0.4f)
+                        tint = if (!tabState.isHome || tabState.canGoBack) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f)
                     )
                 }
-                IconButton(onClick = onForward, enabled = canGoForward) {
+                IconButton(onClick = onForward, enabled = tabState.canGoForward) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = "Adelante",
-                        tint = if (canGoForward) TextWhite else TextMuted.copy(alpha = 0.4f)
+                        tint = if (tabState.canGoForward) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f)
                     )
                 }
                 IconButton(onClick = onHome) {
                     Icon(
                         imageVector = Icons.Rounded.Home,
                         contentDescription = "Inicio",
-                        tint = if (isHome) CometCyan else TextWhite
+                        tint = if (tabState.isHome) colors.primaryBlue else colors.textPrimary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(2.dp, colors.primaryBlue, RoundedCornerShape(8.dp))
+                        .clickable { onOpenTabs() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$tabCount",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
                 BadgedBox(
                     badge = {
                         if (extensionCount > 0) {
-                            Badge(containerColor = GalaxyPurple) {
-                                Text(text = "$extensionCount", color = TextWhite, fontSize = 10.sp)
+                            Badge(containerColor = colors.primaryBlue) {
+                                Text(text = "$extensionCount", color = Color.White, fontSize = 10.sp)
                             }
                         }
                     }
                 ) {
                     IconButton(onClick = onOpenStore) {
-                        Icon(Icons.Rounded.Extension, contentDescription = "Extensiones", tint = CometCyan)
+                        Icon(Icons.Rounded.Extension, contentDescription = "Extensiones", tint = colors.primaryBlue)
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun GalaxynStoreOverlay(
-    installedExtensions: List<WebExtension>,
-    onClose: () -> Unit,
-    onInstallAddon: (StoreAddon) -> Unit,
-    onUninstall: (WebExtension) -> Unit
-) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var search by remember { mutableStateOf("") }
-    var addons by remember { mutableStateOf<List<StoreAddon>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    val scope = rememberCoroutineScope()
-
-    fun loadStore(q: String) {
-        loading = true
-        scope.launch {
-            addons = AmoStore.fetchAndroidAddons(q)
-            loading = false
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        loadStore("")
-    }
-
-    Surface(
-        color = SpaceBg,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Cerrar", tint = TextWhite)
-                }
-                Text(
-                    text = "Galaxyn Store",
-                    color = TextWhite,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    label = { Text("Explorar Extensiones") },
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    label = { Text("Instaladas (${installedExtensions.size})") },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            if (selectedTab == 0) {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Buscar uBlock, Dark Reader, etc.", color = TextMuted) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = CometCyan) },
-                    trailingIcon = {
-                        TextButton(onClick = { loadStore(search) }) {
-                            Text("Buscar", color = CometCyan)
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { loadStore(search) }),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = GlassCard,
-                        unfocusedContainerColor = GlassCard,
-                        focusedBorderColor = CometCyan,
-                        unfocusedBorderColor = GlassBorder,
-                        focusedTextColor = TextWhite,
-                        unfocusedTextColor = TextWhite
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                if (loading) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = CometCyan)
-                    }
-                } else {
-                    val installedIds = installedExtensions.map { it.id }.toSet()
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(addons) { addon ->
-                            val isInstalled = installedIds.contains(addon.guid)
-                            AddonStoreCard(
-                                addon = addon,
-                                isInstalled = isInstalled,
-                                onInstall = { onInstallAddon(addon) }
-                            )
-                        }
-                    }
-                }
-            } else {
-                if (installedExtensions.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Aún no tienes extensiones instaladas.", color = TextMuted)
-                    }
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(installedExtensions) { ext ->
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = GlassCard,
-                                border = BorderStroke(1.dp, GlassBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.Extension, contentDescription = null, tint = CometCyan)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = ext.metaData.name ?: ext.id,
-                                            color = TextWhite,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = ext.metaData.description ?: "Activa en Galaxyn",
-                                            color = TextMuted,
-                                            fontSize = 12.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    IconButton(onClick = { onUninstall(ext) }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Delete,
-                                            contentDescription = "Desinstalar",
-                                            tint = Color(0xFFFF6B6B)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddonStoreCard(
-    addon: StoreAddon,
-    isInstalled: Boolean,
-    onInstall: () -> Unit
-) {
-    var iconBitmap by remember(addon.iconUrl) { mutableStateOf<ImageBitmap?>(null) }
-
-    LaunchedEffect(addon.iconUrl) {
-        if (addon.iconUrl.isNotBlank()) {
-            iconBitmap = withContext(Dispatchers.IO) {
-                try {
-                    URL(addon.iconUrl).openStream().use { stream ->
-                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-            }
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = GlassCard,
-        border = BorderStroke(1.dp, GlassBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SpaceBg),
-                contentAlignment = Alignment.Center
-            ) {
-                if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap!!,
-                        contentDescription = addon.name,
-                        modifier = Modifier.size(38.dp)
-                    )
-                } else {
-                    Icon(Icons.Rounded.Extension, contentDescription = null, tint = CometCyan)
-                }
-            }
-
-            Spacer(Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = addon.name,
-                    color = TextWhite,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = addon.summary,
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "★ ${String.format(Locale.US, "%.1f", addon.rating)} · ${addon.users} usuarios",
-                    color = CometCyan,
-                    fontSize = 11.sp
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            Button(
-                onClick = onInstall,
-                enabled = !isInstalled,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GalaxyPurple,
-                    disabledContainerColor = GlassBorder
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = if (isInstalled) "Lista" else "Instalar",
-                    color = TextWhite,
-                    fontSize = 12.sp
-                )
             }
         }
     }
