@@ -19,12 +19,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -71,6 +78,45 @@ internal data class TabUiState(
 )
 
 @Composable
+internal fun GalaxynWordmark(
+    colors: GalaxynPalette,
+    fontSize: TextUnit,
+    iconSize: Dp
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(id = R.drawable.galaxyn_logo),
+            contentDescription = "Galaxyn",
+            modifier = Modifier.size(iconSize),
+            contentScale = ContentScale.Fit
+        )
+        Spacer(Modifier.width((iconSize.value * 0.22f).dp))
+        Box {
+            Text(
+                text = "Galaxyn",
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                style = TextStyle(
+                    color = colors.primaryBlue,
+                    drawStyle = Stroke(width = if (fontSize.value > 25f) 5f else 3.5f, join = StrokeJoin.Round),
+                    shadow = Shadow(
+                        color = Color(0x550F172A),
+                        offset = Offset(2f, 3f),
+                        blurRadius = 6f
+                    )
+                )
+            )
+            Text(
+                text = "Galaxyn",
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
 internal fun GalaxynSearchHeader(colors: GalaxynPalette) {
     Surface(
         color = colors.bg,
@@ -81,12 +127,7 @@ internal fun GalaxynSearchHeader(colors: GalaxynPalette) {
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.galaxyn_logo),
-                contentDescription = "Galaxyn",
-                modifier = Modifier.height(34.dp),
-                contentScale = ContentScale.Fit
-            )
+            GalaxynWordmark(colors = colors, fontSize = 22.sp, iconSize = 28.dp)
         }
     }
 }
@@ -152,14 +193,9 @@ internal fun GalaxynHomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.galaxyn_logo),
-            contentDescription = "Logo Galaxyn",
-            modifier = Modifier.fillMaxWidth(0.74f).heightIn(max = 125.dp),
-            contentScale = ContentScale.Fit
-        )
+        GalaxynWordmark(colors = colors, fontSize = 38.sp, iconSize = 54.dp)
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (isIncognito) {
             Surface(shape = CircleShape, color = colors.surface, border = BorderStroke(1.2.dp, colors.border)) {
@@ -171,7 +207,7 @@ internal fun GalaxynHomeScreen(
             }
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(24.dp))
 
         OutlinedTextField(
             value = searchQuery,
@@ -283,11 +319,8 @@ internal fun BrowserNavigationBar(
     onOpenTabs: () -> Unit,
     onOpenMenu: () -> Unit
 ) {
-    val barShape = if (isBottom) {
-        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-    } else {
-        RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
-    }
+    val barShape = if (isBottom) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    else RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
 
     Surface(
         color = colors.surface,
@@ -374,12 +407,7 @@ internal fun BrowserNavigationBar(
                         .clickable { onOpenTabs() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "$tabCount",
-                        color = colors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(text = "$tabCount", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 IconButton(onClick = onOpenMenu) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "Menú", tint = colors.textPrimary)
