@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -47,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.*
 import java.net.URL
+import java.util.Locale
 
 private val SpaceBg = Color(0xFF131223)
 private val GlassCard = Color(0xFF1E1C38)
@@ -96,7 +98,6 @@ class MainActivity : ComponentActivity() {
     private fun GalaxynApp() {
         val context = LocalContext.current
         val focusManager = LocalFocusManager.current
-        val scope = rememberCoroutineScope()
 
         var isHome by remember { mutableStateOf(true) }
         var showStore by remember { mutableStateOf(false) }
@@ -145,7 +146,7 @@ class MainActivity : ComponentActivity() {
                     runOnUiThread {
                         if (!url.isNullOrBlank()) {
                             currentUrl = url
-                            urlInput = url
+                            if (!isHome) urlInput = url
                         }
                     }
                 }
@@ -261,7 +262,6 @@ class MainActivity : ComponentActivity() {
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
 
-                    // Barra de progreso cósmica superior
                     if (!isHome && isLoading && progress in 1..99) {
                         Box(
                             modifier = Modifier
@@ -278,33 +278,40 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Área principal: Inicio Galaxyn o Motor GeckoView
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        // Mantenemos GeckoView montado cuando no estamos en Home
-                        if (!isHome) {
-                            AndroidView(
-                                modifier = Modifier.fillMaxSize(),
-                                factory = { ctx ->
-                                    GeckoView(ctx).apply {
-                                        setSession(session)
-                                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                GeckoView(ctx).apply {
+                                    setSession(session)
                                 }
-                            )
-                        }
+                            }
+                        )
 
                         if (isHome) {
-                            GalaxynHomeScreen(
-                                searchQuery = urlInput,
-                                onSearchChange = { urlInput = it },
-                                onSearchSubmit = { navigateTo(urlInput) },
-                                onQuickLink = { navigateTo(it) },
-                                onOpenStore = { showStore = true },
-                                installedCount = installedExtensions.size
-                            )
+                            Surface(
+                                color = SpaceBg,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                GalaxynHomeScreen(
+                                    searchQuery = urlInput,
+                                    onSearchChange = { urlInput = it },
+                                    onSearchSubmit = { navigateTo(urlInput) },
+                                    onQuickLink = { navigateTo(it) },
+                                    onOpenStore = {
+                                        refreshInstalled()
+                                        showStore = true
+                                    },
+                                    installedCount = installedExtensions.size
+                                )
+                            }
                         }
                     }
 
-                    // Barra inferior flotante ergonómica
                     BottomNavigationBar(
                         isHome = isHome,
                         urlText = urlInput,
@@ -316,7 +323,10 @@ class MainActivity : ComponentActivity() {
                         onUrlChange = { urlInput = it },
                         onUrlSubmit = { navigateTo(urlInput) },
                         onBack = {
-                            if (canGoBack) session.goBack() else isHome = true
+                            if (canGoBack) session.goBack() else {
+                                isHome = true
+                                urlInput = ""
+                            }
                         },
                         onForward = { if (canGoForward) session.goForward() },
                         onHome = {
@@ -335,7 +345,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                // Pantalla completa de la Galaxyn Extension Store
                 AnimatedVisibility(visible = showStore) {
                     GalaxynStoreOverlay(
                         installedExtensions = installedExtensions,
@@ -344,13 +353,21 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(context, "Descargando ${addon.name}...", Toast.LENGTH_SHORT).show()
                             runtime.webExtensionController.install(addon.xpiUrl, null).then({ ext ->
                                 runOnUiThread {
-                                    Toast.makeText(context, "¡${ext?.metaData?.name ?: addon.name} instalada!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        context,
+                                        "¡${ext?.metaData?.name ?: addon.name} instalada!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                     refreshInstalled()
                                 }
                                 null
                             }, { err ->
                                 runOnUiThread {
-                                    Toast.makeText(context, "Error al instalar: ${err.message}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(
+                                        context,
+                                        "Error al instalar: ${err.message}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
                                 }
                                 null
                             })
@@ -367,7 +384,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                // Diálogo nativo de confirmación de permisos de extensión
                 pendingPrompt?.let { prompt ->
                     AlertDialog(
                         onDismissRequest = {
@@ -385,17 +401,27 @@ class MainActivity : ComponentActivity() {
                         text = {
                             Column {
                                 Text(
-                                    text = "Esta extensión real de Firefox solicita permisos para funcionar en Galaxyn:",
+                                    text = "Esta extensión solicita los siguientes permisos para funcionar en Galaxyn:",
                                     color = TextMuted,
                                     fontSize = 13.sp
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 val permsPreview = (prompt.permissions + prompt.origins).take(5)
                                 if (permsPreview.isEmpty()) {
-                                    Text("• Sin permisos especiales adicionales", color = CometCyan, fontSize = 12.sp)
+                                    Text(
+                                        text = "• Sin permisos especiales adicionales",
+                                        color = CometCyan,
+                                        fontSize = 12.sp
+                                    )
                                 } else {
                                     permsPreview.forEach { p ->
-                                        Text("• $p", color = TextWhite, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            text = "• $p",
+                                            color = TextWhite,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -461,24 +487,4 @@ private fun GalaxynHomeScreen(
         )
         Text(
             text = "Navegador moderno con extensiones reales",
-            color = TextMuted,
-            fontSize = 13.sp
-        )
-
-        Spacer(Modifier.height(26.dp))
-
-        // Barra de búsqueda central estilo cápsula
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchChange,
-            placeholder = { Text("Busca o escribe una dirección web...", color = TextMuted) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = CometCyan) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { onSearchSubmit() }),
-            shape = RoundedCornerShape(28.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = GlassCard,
-                unfocusedContainerColor = GlassCard,
-                focusedBorderColor = CometCyan,
-            
+            color = TextMuted
