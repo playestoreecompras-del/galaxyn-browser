@@ -9,6 +9,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Prepare Galaxyn Logo
+        run: |
+          mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-xxxhdpi
+          if [ -f galaxyn_logo.png ]; then
+            convert galaxyn_logo.png -resize 512x512 app/src/main/res/drawable/galaxyn_logo.png 2>/dev/null || cp galaxyn_logo.png app/src/main/res/drawable/galaxyn_logo.png
+            convert galaxyn_logo.png -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || cp galaxyn_logo.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          fi
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
