@@ -1,0 +1,296 @@
+package com.galaxyn.browser
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import org.mozilla.geckoview.*
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+
+    companion object {
+        private var sharedRuntime: GeckoRuntime? = null
+        private var builtInInstalled = false
+    }
+
+    private lateinit var runtime: GeckoRuntime
+    private var incomingExternalUrl by mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        if (sharedRuntime == null) {
+            sharedRuntime = GeckoRuntime.create(applicationContext)
+        }
+        runtime = sharedRuntime!!
+
+        if (!builtInInstalled) {
+            builtInInstalled = true
+            runtime.webExtensionController.ensureBuiltIn(
+                "resource://android/assets/galaxyn_search/",
+                GalaxynEngine.CLEANER_ID
+            )
+        }
+
+        incomingExternalUrl = intent?.dataString
+        setContent { GalaxynApp() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        incomingExternalUrl = intent.dataString
+    }
+
+    @Composable
+    private fun GalaxynApp() {
+        val context = LocalContext.current
+        val focusManager = LocalFocusManager.current
+        val view = LocalView.current
+        val storage = remember { GalaxynStorage(context.applicationContext) }
+
+        var settings by remember { mutableStateOf(storage.loadSettings()) }
+        var bookmarks by remember { mutableStateOf(storage.loadBookmarks()) }
+        var history by remember { mutableStateOf(storage.loadHistory()) }
+        var downloads by remember { mutableStateOf(storage.loadDownloads()) }
+
+        val tabs = remember { mutableStateListOf<TabUiState>() }
+        val sessions = remember { mutableMapOf<Long, GeckoSession>() }
+        var nextTabId by remember { mutableLongStateOf(1L) }
+        var activeTabId by remember { mutableLongStateOf(0L) }
+
+        var showMenu by remember { mutableStateOf(false) }
+        var showTabs by remember { mutableStateOf(false) }
+        var showStore by remember { mutableStateOf(false) }
+        var showBookmarks by remember { mutableStateOf(false) }
+        var showHistory by remember { mutableStateOf(false) }
+        var showDownloads by remember { mutableStateOf(false) }
+        var showSettings by remember { mutableStateOf(false) }
+        var showFindBar by remember { mutableStateOf(false) }
+        var findQuery by remember { mutableStateOf("") }
+        var isFullScreen by remember { mutableStateOf(false) }
+
+        var installedExtensions by remember { mutableStateOf<List<WebExtension>>(emptyList()) }
+        var pendingPrompt by remember { mutableStateOf<PendingExtensionPrompt?>(null) }
+
+        fun updateTab(tabId: Long, transform: (TabUiState) -> TabUiState) {
+            val idx = tabs.indexOfFirst { it.id == tabId }
+            if (idx >= 0) tabs[idx] = transform(tabs[idx])
+        }
+
+        fun createNewTab(isIncognito: Boolean) {
+            val id = nextTabId++
+            val geckoSession = GalaxynEngine.createSession(
+                context = context.applicationContext,
+                runtime = runtime,
+                tabId = id,
+                isIncognito = isIncognito,
+                trackingProtection = settings.trackingProtection,
+                updateTab = ::updateTab,
+                onRecordHistory = { tid, u ->
+                    val titleNow = tabs.firstOrNull { it.id == tid }?.title ?: u
+                    history = storage.addHistory(u, titleNow)
+                },
+                onFullScreenChanged = { isFullScreen = it },
+                onDownloadStarted = { dlId, name, u -> downloads = storage.addDownload(dlId, name, u) }
+            )
+            sessions[id] = geckoSession
+            tabs.add(TabUiState(id = id, isIncognito = isIncognito))
+            activeTabId = id
+            showTabs = false
+        }
+
+        fun closeTab(tabId: Long) {
+            sessions.remove(tabId)?.close()
+            val idx = tabs.indexOfFirst { it.id == tabId }
+            if (idx >= 0) tabs.removeAt(idx)
+            if (tabs.isEmpty()) createNewTab(false)
+            else if (activeTabId == tabId) activeTabId = tabs.last().id
+        }
+
+        fun refreshInstalled() {
+            GalaxynEngine.refreshExtensions(runtime) { installedExtensions = it }
+        }
+
+        val activeTab = tabs.firstOrNull { it.id == activeTabId }
+        val activeSession = activeTab?.let { sessions[it.id] }
+        val isIncognito = activeTab?.isIncognito == true
+        val colors = if (isIncognito) IncognitoPalette else NormalPalette
+
+        fun navigateTo(raw: String) {
+            val tab = activeTab ?: return
+            val sess = activeSession ?: return
+            if (raw.isBlank()) return
+            val (target, shown) = GalaxynEngine.buildTargetAndShown(raw, storage.currentSearchEngine(settings))
+            updateTab(tab.id) { it.copy(isHome = false, url = target, inputText = shown) }
+            showMenu = false; showTabs = false; showBookmarks = false; showHistory = false
+            focusManager.clearFocus()
+            sess.load(GeckoSession.Loader().uri(target))
+        }
+
+        val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            if (res.resultCode == Activity.RESULT_OK) {
+                val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) navigateTo(spoken)
+            }
+        }
+
+        fun launchVoiceSearch() {
+            try {
+                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                }
+                voiceLauncher.launch(i)
+            } catch (_: Exception) {
+                Toast.makeText(context, "Búsqueda por voz no disponible", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        LaunchedEffect(incomingExternalUrl, activeTabId) {
+            val extUrl = incomingExternalUrl
+            if (!extUrl.isNullOrBlank() && activeTab != null) {
+                incomingExternalUrl = null
+                navigateTo(extUrl)
+            }
+        }
+
+        SideEffect {
+            val ctrl = WindowCompat.getInsetsController(this@MainActivity.window, view)
+            ctrl.isAppearanceLightStatusBars = !isIncognito
+            ctrl.isAppearanceLightNavigationBars = !isIncognito
+        }
+
+        DisposableEffect(Unit) {
+            GalaxynEngine.applyRuntimeSettings(runtime, sessions, settings)
+            if (tabs.isEmpty()) createNewTab(false)
+            GalaxynEngine.setupExtensionPrompt(runtime) { pendingPrompt = it }
+            refreshInstalled()
+            onDispose { sessions.values.forEach { it.close() }; sessions.clear() }
+        }
+
+        val anyOverlay = showMenu || showTabs || showStore || showBookmarks || showHistory || showDownloads || showSettings || showFindBar
+        BackHandler(enabled = anyOverlay || isFullScreen || (activeTab != null && (!activeTab.isHome || activeTab.canGoBack))) {
+            when {
+                isFullScreen -> isFullScreen = false
+                showMenu -> showMenu = false
+                showFindBar -> { showFindBar = false; findQuery = ""; activeSession?.finder?.clear() }
+                showStore -> showStore = false
+                showTabs -> showTabs = false
+                showBookmarks -> showBookmarks = false
+                showHistory -> showHistory = false
+                showDownloads -> showDownloads = false
+                showSettings -> showSettings = false
+                activeTab != null && activeTab.canGoBack && !activeTab.isHome -> activeSession?.goBack()
+                activeTab != null && !activeTab.isHome -> updateTab(activeTab.id) { it.copy(isHome = true, inputText = "") }
+            }
+        }
+
+        MaterialTheme(
+            colorScheme = if (isIncognito) darkColorScheme(primary = colors.primaryBlue, background = colors.bg, surface = colors.surface)
+            else lightColorScheme(primary = colors.primaryBlue, background = colors.bg, surface = colors.surface)
+        ) {
+            Box(modifier = Modifier.fillMaxSize().background(colors.bg).systemBarsPadding()) {
+                if (activeTab != null && activeSession != null) {
+                    val navBar: @Composable () -> Unit = {
+                        BrowserNavigationBar(
+                            colors = colors, isBottom = settings.bottomBar, tabCount = tabs.size, tabState = activeTab,
+                            onUrlChange = { txt -> updateTab(activeTab.id) { it.copy(inputText = txt) } },
+                            onUrlSubmit = { navigateTo(activeTab.inputText) },
+                            onVoiceSearch = { launchVoiceSearch() },
+                            onBack = {
+                                if (activeTab.canGoBack) activeSession.goBack()
+                                else updateTab(activeTab.id) { it.copy(isHome = true, inputText = "") }
+                            },
+                            onForward = { if (activeTab.canGoForward) activeSession.goForward() },
+                            onHome = { updateTab(activeTab.id) { it.copy(isHome = true, inputText = "") } },
+                            onReload = { if (!activeTab.isHome) { if (activeTab.isLoading) activeSession.stop() else activeSession.reload() } },
+                            onOpenTabs = { showTabs = true },
+                            onOpenMenu = { refreshInstalled(); showMenu = true }
+                        )
+                    }
+
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (!isFullScreen && !settings.bottomBar) navBar()
+                        if (!isFullScreen && !activeTab.isHome && activeTab.url.contains("startpage.com")) GalaxynSearchHeader(colors)
+                        if (!isFullScreen && showFindBar) {
+                            FindInPageBar(
+                                colors = colors, query = findQuery,
+                                onQueryChange = { q -> findQuery = q; if (q.isBlank()) activeSession.finder.clear() else activeSession.finder.find(q, 0) },
+                                onPrev = { if (findQuery.isNotBlank()) activeSession.finder.find(findQuery, GeckoSession.FINDER_FIND_BACKWARDS) },
+                                onNext = { if (findQuery.isNotBlank()) activeSession.finder.find(findQuery, 0) },
+                                onClose = { showFindBar = false; findQuery = ""; activeSession.finder.clear() }
+                            )
+                        }
+                        if (!activeTab.isHome && activeTab.isLoading && activeTab.progress in 1..99) {
+                            Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(colors.surface)) {
+                                Box(modifier = Modifier.fillMaxWidth(activeTab.progress / 100f).fillMaxHeight().background(colors.primaryBlue))
+                            }
+                        }
+
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = { ctx -> GeckoView(ctx).apply { setSession(activeSession) } },
+                                update = { gv -> if (gv.session !== activeSession) { gv.releaseSession(); gv.setSession(activeSession) } }
+                            )
+                            if (activeTab.isHome) {
+                                GalaxynHomeScreen(
+                                    colors = colors, isIncognito = isIncognito, searchQuery = activeTab.inputText,
+                                    onSearchChange = { txt -> updateTab(activeTab.id) { it.copy(inputText = txt) } },
+                                    onSearchSubmit = { navigateTo(activeTab.inputText) },
+                                    onVoiceSearch = { launchVoiceSearch() },
+                                    onQuickLink = { navigateTo(it) },
+                                    onOpenStore = { refreshInstalled(); showStore = true },
+                                    installedCount = installedExtensions.size
+                                )
+                            }
+                        }
+                        if (!isFullScreen && settings.bottomBar) navBar()
+                    }
+                }
+
+                GalaxynAllOverlays(
+                    colors = colors, runtime = runtime, storage = storage, activeTab = activeTab, activeSession = activeSession,
+                    tabs = tabs, sessions = sessions, activeTabId = activeTabId, bookmarks = bookmarks, history = history,
+                    downloads = downloads, settings = settings, installedExtensions = installedExtensions, pendingPrompt = pendingPrompt,
+                    showMenu = showMenu, showTabs = showTabs, showStore = showStore, showBookmarks = showBookmarks,
+                    showHistory = showHistory, showDownloads = showDownloads, showSettings = showSettings,
+                    onUpdateTab = ::updateTab, onSelectTab = { id -> activeTabId = id; showTabs = false },
+                    onCloseTab = ::closeTab, onNewTab = ::createNewTab, onNavigate = ::navigateTo,
+                    onBookmarksChanged = { bookmarks = it }, onHistoryChanged = { history = it },
+                    onDownloadsChanged = { downloads = it }, onSettingsChanged = { settings = it },
+                    onRefreshExtensions = ::refreshInstalled, onClearPrompt = { pendingPrompt = null },
+                    onOpenFindBar = { showFindBar = true },
+                    onSetOverlay = { key, value ->
+                        when (key) {
+                            "menu" -> showMenu = value; "tabs" -> showTabs = value; "store" -> showStore = value
+                            "bookmarks" -> showBookmarks = value; "history" -> showHistory = value
+                            "downloads" -> showDownloads = value; "settings" -> showSettings = value
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+// FIN_MAIN_ACTIVITY
