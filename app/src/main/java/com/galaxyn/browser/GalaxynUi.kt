@@ -41,7 +41,8 @@ internal data class GalaxynPalette(
     val border: Color,
     val primaryBlue: Color,
     val textPrimary: Color,
-    val textMuted: Color
+    val textMuted: Color,
+    val isDark: Boolean
 )
 
 internal val NormalPalette = GalaxynPalette(
@@ -50,7 +51,8 @@ internal val NormalPalette = GalaxynPalette(
     border = Color(0xFF2563EB),
     primaryBlue = Color(0xFF2563EB),
     textPrimary = Color(0xFF0F172A),
-    textMuted = Color(0xFF475569)
+    textMuted = Color(0xFF475569),
+    isDark = false
 )
 
 internal val IncognitoPalette = GalaxynPalette(
@@ -59,7 +61,8 @@ internal val IncognitoPalette = GalaxynPalette(
     border = Color(0xFF3B82F6),
     primaryBlue = Color(0xFF3B82F6),
     textPrimary = Color(0xFFFFFFFF),
-    textMuted = Color(0xFF94A3B8)
+    textMuted = Color(0xFF94A3B8),
+    isDark = true
 )
 
 internal data class TabUiState(
@@ -91,26 +94,29 @@ internal fun GalaxynWordmark(
             contentScale = ContentScale.Fit
         )
         Spacer(Modifier.width((iconSize.value * 0.22f).dp))
-        Box {
+        if (colors.isDark) {
+            Box {
+                Text(
+                    text = "Galaxyn",
+                    fontSize = fontSize,
+                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(
+                        color = colors.primaryBlue,
+                        drawStyle = Stroke(width = if (fontSize.value > 25f) 5f else 3.5f, join = StrokeJoin.Round),
+                        shadow = Shadow(color = Color(0x77000000), offset = Offset(2f, 3f), blurRadius = 6f)
+                    )
+                )
+                Text(text = "Galaxyn", fontSize = fontSize, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        } else {
             Text(
                 text = "Galaxyn",
                 fontSize = fontSize,
                 fontWeight = FontWeight.Bold,
                 style = TextStyle(
-                    color = colors.primaryBlue,
-                    drawStyle = Stroke(width = if (fontSize.value > 25f) 5f else 3.5f, join = StrokeJoin.Round),
-                    shadow = Shadow(
-                        color = Color(0x550F172A),
-                        offset = Offset(2f, 3f),
-                        blurRadius = 6f
-                    )
+                    color = Color(0xFF0A2463),
+                    shadow = Shadow(color = Color(0x280A2463), offset = Offset(1f, 2f), blurRadius = 4f)
                 )
-            )
-            Text(
-                text = "Galaxyn",
-                fontSize = fontSize,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
             )
         }
     }
@@ -123,12 +129,66 @@ internal fun GalaxynSearchHeader(colors: GalaxynPalette) {
         border = BorderStroke(1.dp, colors.border),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
             GalaxynWordmark(colors = colors, fontSize = 22.sp, iconSize = 28.dp)
         }
+    }
+}
+
+@Composable
+internal fun TopAddressBar(
+    colors: GalaxynPalette,
+    tabState: TabUiState,
+    onUrlChange: (String) -> Unit,
+    onUrlSubmit: () -> Unit,
+    onVoiceSearch: () -> Unit,
+    onReload: () -> Unit
+) {
+    Surface(
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        OutlinedTextField(
+            value = tabState.inputText,
+            onValueChange = onUrlChange,
+            singleLine = true,
+            leadingIcon = {
+                Icon(
+                    imageVector = if (tabState.isSecure) Icons.Rounded.Lock else Icons.Rounded.Public,
+                    contentDescription = null,
+                    tint = colors.primaryBlue,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            trailingIcon = {
+                Row {
+                    IconButton(onClick = onVoiceSearch) {
+                        Icon(Icons.Rounded.Mic, contentDescription = "Voz", tint = colors.primaryBlue, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onReload) {
+                        Icon(
+                            imageVector = if (tabState.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                            contentDescription = "Recargar",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { onUrlSubmit() }),
+            shape = RoundedCornerShape(22.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.bg,
+                unfocusedContainerColor = colors.bg,
+                focusedBorderColor = colors.border,
+                unfocusedBorderColor = colors.border,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -141,15 +201,8 @@ internal fun FindInPageBar(
     onNext: () -> Unit,
     onClose: () -> Unit
 ) {
-    Surface(
-        color = colors.surface,
-        border = BorderStroke(1.2.dp, colors.border),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Surface(color = colors.surface, border = BorderStroke(1.2.dp, colors.border), modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
@@ -186,15 +239,11 @@ internal fun GalaxynHomeScreen(
     installedCount: Int
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .padding(horizontal = 22.dp),
+        modifier = Modifier.fillMaxSize().background(colors.bg).padding(horizontal = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         GalaxynWordmark(colors = colors, fontSize = 38.sp, iconSize = 54.dp)
-
         Spacer(Modifier.height(12.dp))
 
         if (isIncognito) {
@@ -215,9 +264,7 @@ internal fun GalaxynHomeScreen(
             placeholder = { Text(if (isIncognito) "Búsqueda privada..." else "Busca o escribe una dirección web...", color = colors.textMuted) },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.primaryBlue) },
             trailingIcon = {
-                IconButton(onClick = onVoiceSearch) {
-                    Icon(Icons.Rounded.Mic, contentDescription = "Buscar por voz", tint = colors.primaryBlue)
-                }
+                IconButton(onClick = onVoiceSearch) { Icon(Icons.Rounded.Mic, contentDescription = "Voz", tint = colors.primaryBlue) }
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -266,8 +313,7 @@ internal fun GalaxynHomeScreen(
                     Text(
                         text = if (installedCount == 0) "uBlock Origin, Dark Reader y +26,000 extensiones"
                         else "$installedCount extensión(es) activa(s) · Toca para explorar",
-                        color = colors.textMuted,
-                        fontSize = 12.sp
+                        color = colors.textMuted, fontSize = 12.sp
                     )
                 }
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = colors.primaryBlue)
@@ -277,23 +323,10 @@ internal fun GalaxynHomeScreen(
 }
 
 @Composable
-private fun QuickTile(
-    colors: GalaxynPalette,
-    label: String,
-    url: String,
-    icon: ImageVector,
-    onClick: (String) -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onClick(url) }.padding(8.dp)
-    ) {
+private fun QuickTile(colors: GalaxynPalette, label: String, url: String, icon: ImageVector, onClick: (String) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onClick(url) }.padding(8.dp)) {
         Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surface)
-                .border(1.5.dp, colors.border, RoundedCornerShape(16.dp)),
+            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(colors.surface).border(1.5.dp, colors.border, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = label, tint = colors.primaryBlue)
@@ -304,114 +337,50 @@ private fun QuickTile(
 }
 
 @Composable
-internal fun BrowserNavigationBar(
+internal fun BottomActionButtonsBar(
     colors: GalaxynPalette,
-    isBottom: Boolean,
     tabCount: Int,
     tabState: TabUiState,
-    onUrlChange: (String) -> Unit,
-    onUrlSubmit: () -> Unit,
-    onVoiceSearch: () -> Unit,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onHome: () -> Unit,
-    onReload: () -> Unit,
     onOpenTabs: () -> Unit,
     onOpenMenu: () -> Unit
 ) {
-    val barShape = if (isBottom) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-    else RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
-
     Surface(
         color = colors.surface,
         border = BorderStroke(1.dp, colors.border),
-        shape = barShape,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            if (!tabState.isHome) {
-                OutlinedTextField(
-                    value = tabState.inputText,
-                    onValueChange = onUrlChange,
-                    singleLine = true,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (tabState.isSecure) Icons.Rounded.Lock else Icons.Rounded.Public,
-                            contentDescription = null,
-                            tint = colors.primaryBlue,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        Row {
-                            IconButton(onClick = onVoiceSearch) {
-                                Icon(Icons.Rounded.Mic, contentDescription = "Voz", tint = colors.primaryBlue, modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(onClick = onReload) {
-                                Icon(
-                                    imageVector = if (tabState.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                                    contentDescription = "Recargar",
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { onUrlSubmit() }),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.bg,
-                        unfocusedContainerColor = colors.bg,
-                        focusedBorderColor = colors.border,
-                        unfocusedBorderColor = colors.border,
-                        focusedTextColor = colors.textPrimary,
-                        unfocusedTextColor = colors.textPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack, enabled = !tabState.isHome || tabState.canGoBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Atrás",
+                    tint = if (!tabState.isHome || tabState.canGoBack) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f)
                 )
-                Spacer(Modifier.height(6.dp))
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically
+            IconButton(onClick = onForward, enabled = tabState.canGoForward) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Adelante",
+                    tint = if (tabState.canGoForward) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f)
+                )
+            }
+            IconButton(onClick = onHome) {
+                Icon(Icons.Rounded.Home, contentDescription = "Inicio", tint = if (tabState.isHome) colors.primaryBlue else colors.textPrimary)
+            }
+            Box(
+                modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, colors.primaryBlue, RoundedCornerShape(8.dp)).clickable { onOpenTabs() },
+                contentAlignment = Alignment.Center
             ) {
-                IconButton(onClick = onBack, enabled = !tabState.isHome || tabState.canGoBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Atrás",
-                        tint = if (!tabState.isHome || tabState.canGoBack) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f)
-                    )
-                }
-                IconButton(onClick = onForward, enabled = tabState.canGoForward) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "Adelante",
-                        tint = if (tabState.canGoForward) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f)
-                    )
-                }
-                IconButton(onClick = onHome) {
-                    Icon(
-                        imageVector = Icons.Rounded.Home,
-                        contentDescription = "Inicio",
-                        tint = if (tabState.isHome) colors.primaryBlue else colors.textPrimary
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(2.dp, colors.primaryBlue, RoundedCornerShape(8.dp))
-                        .clickable { onOpenTabs() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = "$tabCount", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                IconButton(onClick = onOpenMenu) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "Menú", tint = colors.textPrimary)
-                }
+                Text(text = "$tabCount", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = onOpenMenu) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "Menú", tint = colors.textPrimary)
             }
         }
     }
