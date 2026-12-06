@@ -4,29 +4,19 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class BookmarkItem(
-    val url: String,
-    val title: String,
-    val timestamp: Long
-)
+internal data class BookmarkItem(val url: String, val title: String, val timestamp: Long)
+internal data class HistoryItem(val url: String, val title: String, val timestamp: Long)
+internal data class DownloadItem(val id: Long, val fileName: String, val url: String, val timestamp: Long)
+internal data class SearchEngineOption(val id: String, val name: String, val queryTemplate: String)
+internal data class ClearPeriod(val label: String, val millisAgo: Long?)
 
-internal data class HistoryItem(
-    val url: String,
-    val title: String,
-    val timestamp: Long
-)
-
-internal data class DownloadItem(
-    val id: Long,
-    val fileName: String,
-    val url: String,
-    val timestamp: Long
-)
-
-internal data class SearchEngineOption(
-    val id: String,
-    val name: String,
-    val queryTemplate: String
+internal val ClearPeriods = listOf(
+    ClearPeriod("Últimos 15 minutos", 15 * 60_000L),
+    ClearPeriod("Última hora", 60 * 60_000L),
+    ClearPeriod("Últimas 24 horas", 24 * 60 * 60_000L),
+    ClearPeriod("Últimos 7 días", 7 * 24 * 60 * 60_000L),
+    ClearPeriod("Últimas 4 semanas", 28 * 24 * 60 * 60_000L),
+    ClearPeriod("Todos", null)
 )
 
 internal val SearchEngines = listOf(
@@ -70,8 +60,7 @@ internal class GalaxynStorage(context: Context) {
         SearchEngines.firstOrNull { it.id == s.searchEngineId } ?: SearchEngines.first()
 
     fun loadBookmarks(): List<BookmarkItem> {
-        val raw = prefs.getString("bookmarks", "[]") ?: "[]"
-        val arr = JSONArray(raw)
+        val arr = JSONArray(prefs.getString("bookmarks", "[]") ?: "[]")
         val out = mutableListOf<BookmarkItem>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -82,12 +71,9 @@ internal class GalaxynStorage(context: Context) {
 
     fun toggleBookmark(url: String, title: String): List<BookmarkItem> {
         val list = loadBookmarks().toMutableList()
-        val existing = list.indexOfFirst { it.url == url }
-        if (existing >= 0) {
-            list.removeAt(existing)
-        } else {
-            list.add(0, BookmarkItem(url, title.ifBlank { url }, System.currentTimeMillis()))
-        }
+        val idx = list.indexOfFirst { it.url == url }
+        if (idx >= 0) list.removeAt(idx)
+        else list.add(0, BookmarkItem(url, title.ifBlank { url }, System.currentTimeMillis()))
         saveBookmarks(list)
         return list
     }
@@ -100,15 +86,12 @@ internal class GalaxynStorage(context: Context) {
 
     private fun saveBookmarks(list: List<BookmarkItem>) {
         val arr = JSONArray()
-        list.forEach { b ->
-            arr.put(JSONObject().put("url", b.url).put("title", b.title).put("ts", b.timestamp))
-        }
+        list.forEach { arr.put(JSONObject().put("url", it.url).put("title", it.title).put("ts", it.timestamp)) }
         prefs.edit().putString("bookmarks", arr.toString()).apply()
     }
 
     fun loadHistory(): List<HistoryItem> {
-        val raw = prefs.getString("history", "[]") ?: "[]"
-        val arr = JSONArray(raw)
+        val arr = JSONArray(prefs.getString("history", "[]") ?: "[]")
         val out = mutableListOf<HistoryItem>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -117,27 +100,50 @@ internal class GalaxynStorage(context: Context) {
         return out
     }
 
-    fun addHistory(url: String, title: String): List<HistoryItem> {
-        if (url.isBlank() || url.startsWith("about:")) return loadHistory()
-        val list = loadHistory().filterNot { it.url == url }.toMutableList()
-        list.add(0, HistoryItem(url, title.ifBlank { url }, System.currentTimeMillis()))
-        val trimmed = list.take(200)
+    private fun saveHistoryList(list: List<HistoryItem>) {
         val arr = JSONArray()
-        trimmed.forEach { h ->
-            arr.put(JSONObject().put("url", h.url).put("title", h.title).put("ts", h.timestamp))
-        }
+        list.take(250).forEach { arr.put(JSONObject().put("url", it.url).put("title", it.title).put("ts", it.timestamp)) }
         prefs.edit().putString("history", arr.toString()).apply()
-        return trimmed
     }
 
-    fun clearHistory(): List<HistoryItem> {
-        prefs.edit().putString("history", "[]").apply()
-        return emptyList()
+    fun addHistory(url: String, title: String): List<HistoryItem> {
+        if (url.isBlank() || url.startsWith("about:")) return loadHistory()
+        val cleanTitle = if (url.contains("startpage.com")) "Búsqueda en Galaxyn" else title.ifBlank { url }
+        val list = loadHistory().filterNot { it.url == url }.toMutableList()
+        list.add(0, HistoryItem(url, cleanTitle, System.currentTimeMillis()))
+        saveHistoryList(list)
+        return list.take(250)
+    }
+
+    fun updateHistoryTitle(url: String, title: String): List<HistoryItem> {
+        val list = loadHistory().toMutableList()
+        val idx = list.indexOfFirst { it.url == url }
+        if (idx >= 0 && title.isNotBlank() && !title.contains("Startpage", ignoreCase = true)) {
+            list[idx] = list[idx].copy(title = title)
+            saveHistoryList(list)
+        }
+        return list
+    }
+
+    fun removeHistoryItem(url: String, timestamp: Long): List<HistoryItem> {
+        val list = loadHistory().filterNot { it.url == url && it.timestamp == timestamp }
+        saveHistoryList(list)
+        return list
+    }
+
+    fun clearHistoryPeriod(millisAgo: Long?): List<HistoryItem> {
+        if (millisAgo == null) {
+            saveHistoryList(emptyList())
+            return emptyList()
+        }
+        val cutoff = System.currentTimeMillis() - millisAgo
+        val remaining = loadHistory().filter { it.timestamp < cutoff }
+        saveHistoryList(remaining)
+        return remaining
     }
 
     fun loadDownloads(): List<DownloadItem> {
-        val raw = prefs.getString("downloads", "[]") ?: "[]"
-        val arr = JSONArray(raw)
+        val arr = JSONArray(prefs.getString("downloads", "[]") ?: "[]")
         val out = mutableListOf<DownloadItem>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -160,9 +166,7 @@ internal class GalaxynStorage(context: Context) {
 
     private fun saveDownloads(list: List<DownloadItem>) {
         val arr = JSONArray()
-        list.forEach { d ->
-            arr.put(JSONObject().put("id", d.id).put("name", d.fileName).put("url", d.url).put("ts", d.timestamp))
-        }
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.fileName).put("url", it.url).put("ts", it.timestamp)) }
         prefs.edit().putString("downloads", arr.toString()).apply()
     }
 }
