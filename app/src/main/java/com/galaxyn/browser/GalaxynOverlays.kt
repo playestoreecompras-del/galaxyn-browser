@@ -6,11 +6,14 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -18,6 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.mozilla.geckoview.*
 
 @Composable
@@ -35,17 +41,21 @@ internal fun GalaxynAllOverlays(
     downloads: List<DownloadItem>,
     settings: GalaxynSettings,
     installedExtensions: List<WebExtension>,
+    extensionActions: Map<String, WebExtension.Action>,
+    popupExtension: Pair<String, GeckoSession>?,
     pendingPrompt: PendingExtensionPrompt?,
     showMenu: Boolean,
     showTabs: Boolean,
     showStore: Boolean,
     showBookmarks: Boolean,
     showHistory: Boolean,
+    showClearData: Boolean,
     showDownloads: Boolean,
     showSettings: Boolean,
     onUpdateTab: (Long, (TabUiState) -> TabUiState) -> Unit,
     onSelectTab: (Long) -> Unit,
     onCloseTab: (Long) -> Unit,
+    onCloseAllTabs: () -> Unit,
     onNewTab: (Boolean) -> Unit,
     onNavigate: (String) -> Unit,
     onBookmarksChanged: (List<BookmarkItem>) -> Unit,
@@ -53,6 +63,8 @@ internal fun GalaxynAllOverlays(
     onDownloadsChanged: (List<DownloadItem>) -> Unit,
     onSettingsChanged: (GalaxynSettings) -> Unit,
     onRefreshExtensions: () -> Unit,
+    onPickLocalExtension: () -> Unit,
+    onClosePopup: () -> Unit,
     onClearPrompt: () -> Unit,
     onOpenFindBar: () -> Unit,
     onSetOverlay: (String, Boolean) -> Unit
@@ -63,12 +75,8 @@ internal fun GalaxynAllOverlays(
     if (showMenu && activeTab != null && activeSession != null) {
         val isBookmarked = bookmarks.any { it.url == activeTab.url }
         ThreeDotsMenuOverlay(
-            colors = colors,
-            isHome = activeTab.isHome,
-            isBookmarked = isBookmarked,
-            isDesktopMode = activeTab.desktopMode,
-            extensionCount = installedExtensions.size,
-            onDismiss = { onSetOverlay("menu", false) },
+            colors = colors, isHome = activeTab.isHome, isBookmarked = isBookmarked, isDesktopMode = activeTab.desktopMode,
+            extensionCount = installedExtensions.size, onDismiss = { onSetOverlay("menu", false) },
             onToggleBookmark = {
                 if (!activeTab.isHome && activeTab.url.isNotBlank()) {
                     onBookmarksChanged(storage.toggleBookmark(activeTab.url, activeTab.title))
@@ -82,12 +90,9 @@ internal fun GalaxynAllOverlays(
                     context.startActivity(Intent.createChooser(i, "Compartir enlace"))
                 }
             },
-            onNewTab = { onNewTab(false) },
-            onNewIncognitoTab = { onNewTab(true) },
-            onOpenBookmarks = { onSetOverlay("bookmarks", true) },
-            onOpenHistory = { onSetOverlay("history", true) },
-            onOpenDownloads = { onSetOverlay("downloads", true) },
-            onOpenStore = { onRefreshExtensions(); onSetOverlay("store", true) },
+            onNewTab = { onNewTab(false) }, onNewIncognitoTab = { onNewTab(true) },
+            onOpenBookmarks = { onSetOverlay("bookmarks", true) }, onOpenHistory = { onSetOverlay("history", true) },
+            onOpenDownloads = { onSetOverlay("downloads", true) }, onOpenStore = { onRefreshExtensions(); onSetOverlay("store", true) },
             onOpenFindInPage = onOpenFindBar,
             onToggleDesktopMode = {
                 val nextMode = !activeTab.desktopMode
@@ -96,11 +101,7 @@ internal fun GalaxynAllOverlays(
                 onUpdateTab(activeTab.id) { it.copy(desktopMode = nextMode) }
                 activeSession.reload()
             },
-            onClearData = {
-                runtime.storageController.clearData(StorageController.ClearFlags.ALL)
-                onHistoryChanged(storage.clearHistory())
-                Toast.makeText(context, "Historial, cookies y caché borrados", Toast.LENGTH_SHORT).show()
-            },
+            onClearData = { onSetOverlay("cleardata", true) },
             onOpenSettings = { onSetOverlay("settings", true) }
         )
     }
@@ -111,22 +112,27 @@ internal fun GalaxynAllOverlays(
 
     AnimatedVisibility(visible = showStore) {
         GalaxynStoreOverlay(
-            colors = colors,
-            installedExtensions = installedExtensions,
-            onClose = { onSetOverlay("store", false) },
+            colors = colors, installedExtensions = installedExtensions, onClose = { onSetOverlay("store", false) },
             onInstallAddon = { addon ->
                 Toast.makeText(context, "Descargando ${addon.name}...", Toast.LENGTH_SHORT).show()
                 runtime.webExtensionController.install(addon.xpiUrl, null).then({ ext ->
-                    ui.post {
-                        Toast.makeText(context, "¡${ext?.metaData?.name ?: addon.name} instalada!", Toast.LENGTH_SHORT).show()
-                        onRefreshExtensions()
-                    }
+                    ui.post { Toast.makeText(context, "¡${ext?.metaData?.name ?: addon.name} instalada!", Toast.LENGTH_SHORT).show(); onRefreshExtensions() }
                     GeckoResult.fromValue(Unit)
                 }, { err ->
                     ui.post { Toast.makeText(context, "Error: ${err.message}", Toast.LENGTH_LONG).show() }
                     GeckoResult.fromValue(Unit)
                 })
             },
+            onOpenExtension = { ext ->
+                val action = extensionActions[ext.id]
+                if (action != null) {
+                    onSetOverlay("store", false)
+                    action.click()
+                } else {
+                    Toast.makeText(context, "Esta extensión actúa en segundo plano (sin ventana emergente)", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onPickLocalFile = onPickLocalExtension,
             onUninstall = { ext ->
                 runtime.webExtensionController.uninstall(ext).then({
                     ui.post { Toast.makeText(context, "Extensión eliminada", Toast.LENGTH_SHORT).show(); onRefreshExtensions() }
@@ -143,34 +149,76 @@ internal fun GalaxynAllOverlays(
     }
 
     AnimatedVisibility(visible = showHistory) {
-        HistoryOverlay(colors, history, { u -> onSetOverlay("history", false); onNavigate(u) }, { onHistoryChanged(storage.clearHistory()) }) {
-            onSetOverlay("history", false)
-        }
+        HistoryOverlay(
+            colors = colors, history = history,
+            onOpenUrl = { u -> onSetOverlay("history", false); onNavigate(u) },
+            onDeleteItem = { item -> onHistoryChanged(storage.removeHistoryItem(item.url, item.timestamp)) },
+            onOpenClearData = { onSetOverlay("history", false); onSetOverlay("cleardata", true) },
+            onClose = { onSetOverlay("history", false) }
+        )
+    }
+
+    AnimatedVisibility(visible = showClearData) {
+        ClearBrowsingDataOverlay(
+            colors = colors, historyCount = history.size, tabCount = tabs.size,
+            onConfirmClear = { periodMillis, chkHist, chkCookies, chkCache, chkTabs, chkForms, chkSiteSettings ->
+                if (chkHist) onHistoryChanged(storage.clearHistoryPeriod(periodMillis))
+                var flags = 0L
+                if (chkCookies) flags = flags or StorageController.ClearFlags.SITE_DATA
+                if (chkCache) flags = flags or StorageController.ClearFlags.ALL_CACHES
+                if (chkForms) flags = flags or StorageController.ClearFlags.AUTH_SESSIONS
+                if (chkSiteSettings) flags = flags or StorageController.ClearFlags.SITE_SETTINGS
+                if (flags != 0L) runtime.storageController.clearData(flags)
+                if (chkTabs) onCloseAllTabs()
+                Toast.makeText(context, "Datos seleccionados borrados", Toast.LENGTH_SHORT).show()
+                onSetOverlay("cleardata", false)
+            },
+            onClose = { onSetOverlay("cleardata", false) }
+        )
     }
 
     AnimatedVisibility(visible = showDownloads) {
         DownloadsOverlay(colors, downloads, {
             try { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } catch (_: Exception) {}
-        }, { onDownloadsChanged(storage.clearDownloads()) }) {
-            onSetOverlay("downloads", false)
-        }
+        }, { onDownloadsChanged(storage.clearDownloads()) }) { onSetOverlay("downloads", false) }
     }
 
     AnimatedVisibility(visible = showSettings) {
         SettingsOverlay(colors, settings, { next ->
-            onSettingsChanged(next); storage.saveSettings(next)
-            GalaxynEngine.applyRuntimeSettings(runtime, sessions, next)
-        }) {
-            onSetOverlay("settings", false)
+            onSettingsChanged(next); storage.saveSettings(next); GalaxynEngine.applyRuntimeSettings(runtime, sessions, next)
+        }) { onSetOverlay("settings", false) }
+    }
+
+    popupExtension?.let { (extTitle, popupSession) ->
+        Dialog(onDismissRequest = onClosePopup, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(
+                shape = RoundedCornerShape(22.dp), color = colors.bg, border = BorderStroke(1.5.dp, colors.border),
+                modifier = Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.76f)
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(extTitle, color = colors.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onClosePopup) { Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = colors.textPrimary) }
+                    }
+                    HorizontalDivider(color = colors.border.copy(alpha = 0.35f))
+                    AndroidView(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        factory = { ctx ->
+                            popupSession.contentDelegate = object : GeckoSession.ContentDelegate {
+                                override fun onCloseRequest(session: GeckoSession) { ui.post { onClosePopup() } }
+                            }
+                            if (!popupSession.isOpen) popupSession.open(runtime)
+                            GeckoView(ctx).apply { setSession(popupSession) }
+                        }
+                    )
+                }
+            }
         }
     }
 
     pendingPrompt?.let { prompt ->
         AlertDialog(
-            onDismissRequest = {
-                prompt.result.complete(WebExtension.PermissionPromptResponse(false, false, false))
-                onClearPrompt()
-            },
+            onDismissRequest = { prompt.result.complete(WebExtension.PermissionPromptResponse(false, false, false)); onClearPrompt() },
             containerColor = colors.surface,
             title = { Text("¿Instalar ${prompt.name}?", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
             text = {
@@ -183,10 +231,9 @@ internal fun GalaxynAllOverlays(
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { prompt.result.complete(WebExtension.PermissionPromptResponse(true, true, false)); onClearPrompt() },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue)
-                ) { Text("Instalar", color = Color.White) }
+                Button(onClick = { prompt.result.complete(WebExtension.PermissionPromptResponse(true, true, false)); onClearPrompt() }, colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue)) {
+                    Text("Instalar", color = Color.White)
+                }
             },
             dismissButton = {
                 TextButton(onClick = { prompt.result.complete(WebExtension.PermissionPromptResponse(false, false, false)); onClearPrompt() }) {
