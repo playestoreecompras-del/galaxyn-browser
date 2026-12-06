@@ -466,7 +466,6 @@ internal fun GalaxynStoreOverlay(
 }
 
 @Composable
-@Composable
 private fun AddonStoreCard(
     addon: StoreAddon,
     isInstalled: Boolean,
