@@ -1,26 +1,24 @@
 {
   "manifest_version": 2,
-  "name": "Galaxyn Search Cleaner",
-  "version": "1.1",
+  "name": "Galaxyn Search & Zip Bridge",
+  "version": "1.2",
   "incognito": "spanning",
   "permissions": [
-    "*://*.startpage.com/*",
-    "*://*.mojeek.com/*",
-    "*://*.google.com/*"
+    "nativeMessaging",
+    "tabs",
+    "<all_urls>"
   ],
   "browser_specific_settings": {
     "gecko": {
       "id": "searchcleaner@galaxyn.browser"
     }
   },
+  "background": {
+    "scripts": ["background.js"]
+  },
   "content_scripts": [
     {
-      "matches": [
-        "*://*.startpage.com/*",
-        "*://*.mojeek.com/*",
-        "*://*.google.com/*"
-      ],
-      "css": ["clean.css"],
+      "matches": ["<all_urls>"],
       "js": ["clean.js"],
       "run_at": "document_start"
     }
