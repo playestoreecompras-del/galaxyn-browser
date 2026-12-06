@@ -108,11 +108,14 @@ internal fun TabsOverlay(
 internal fun GalaxynStoreOverlay(
     colors: GalaxynPalette,
     installedExtensions: List<WebExtension>,
+    zipExtensions: List<ZipExtensionItem>,
     onClose: () -> Unit,
     onInstallAddon: (StoreAddon) -> Unit,
     onOpenExtension: (WebExtension) -> Unit,
+    onOpenZipExtension: (ZipExtensionItem) -> Unit,
     onPickLocalFile: () -> Unit,
-    onUninstall: (WebExtension) -> Unit
+    onUninstall: (WebExtension) -> Unit,
+    onUninstallZip: (ZipExtensionItem) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var search by remember { mutableStateOf("") }
@@ -136,6 +139,7 @@ internal fun GalaxynStoreOverlay(
         containerColor = colors.surface,
         labelColor = colors.textPrimary
     )
+    val totalInstalled = installedExtensions.size + zipExtensions.size
 
     Surface(color = colors.bg, modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -150,20 +154,14 @@ internal fun GalaxynStoreOverlay(
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FilterChip(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    colors = chipColors,
+                    selected = selectedTab == 0, onClick = { selectedTab = 0 }, colors = chipColors,
                     border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selectedTab == 0, borderColor = colors.border),
-                    label = { Text("Explorar Extensiones") },
-                    modifier = Modifier.weight(1f)
+                    label = { Text("Explorar Extensiones") }, modifier = Modifier.weight(1f)
                 )
                 FilterChip(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    colors = chipColors,
+                    selected = selectedTab == 1, onClick = { selectedTab = 1 }, colors = chipColors,
                     border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selectedTab == 1, borderColor = colors.border),
-                    label = { Text("Instaladas (${installedExtensions.size})") },
-                    modifier = Modifier.weight(1f)
+                    label = { Text("Instaladas ($totalInstalled)") }, modifier = Modifier.weight(1f)
                 )
             }
 
@@ -171,15 +169,12 @@ internal fun GalaxynStoreOverlay(
 
             if (selectedTab == 0) {
                 OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
+                    value = search, onValueChange = { search = it },
                     placeholder = { Text("Buscar uBlock, Dark Reader, etc.", color = colors.textMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.primaryBlue) },
                     trailingIcon = { TextButton(onClick = { loadStore(search) }) { Text("Buscar", color = colors.primaryBlue) } },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { loadStore(search) }),
-                    shape = RoundedCornerShape(20.dp),
+                    singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { loadStore(search) }), shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface,
                         focusedBorderColor = colors.border, unfocusedBorderColor = colors.border,
@@ -189,42 +184,54 @@ internal fun GalaxynStoreOverlay(
                 )
                 Spacer(Modifier.height(12.dp))
                 if (loading) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = colors.primaryBlue)
-                    }
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.primaryBlue) }
                 } else {
                     val installedIds = installedExtensions.map { it.id }.toSet()
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(addons) { addon ->
-                            AddonStoreCard(colors, addon, installedIds.contains(addon.guid)) { onInstallAddon(addon) }
-                        }
+                        items(addons) { addon -> AddonStoreCard(colors, addon, installedIds.contains(addon.guid)) { onInstallAddon(addon) } }
                     }
                 }
             } else {
                 Button(
-                    onClick = onPickLocalFile,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    onClick = onPickLocalFile, colors = ButtonDefaults.buttonColors(containerColor = colors.primaryBlue),
+                    shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = Color.White)
                     Spacer(Modifier.width(8.dp))
                     Text("Subir extensión (.xpi / .zip)", color = Color.White)
                 }
                 Spacer(Modifier.height(10.dp))
-                if (installedExtensions.isEmpty()) {
+                if (totalInstalled == 0) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Aún no tienes extensiones instaladas.", color = colors.textMuted)
                     }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(installedExtensions) { ext ->
+                        items(zipExtensions, key = { it.id }) { z ->
                             Surface(
-                                onClick = { onOpenExtension(ext) },
-                                shape = RoundedCornerShape(18.dp),
-                                color = colors.surface,
-                                border = BorderStroke(1.2.dp, colors.border),
-                                modifier = Modifier.fillMaxWidth()
+                                onClick = { onOpenZipExtension(z) }, shape = RoundedCornerShape(18.dp), color = colors.surface,
+                                border = BorderStroke(1.2.dp, colors.border), modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = colors.primaryBlue)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${z.name} (ZIP)", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            if (z.popupPath.isNotBlank()) "Toca para abrir · ${z.description}" else "Activa en páginas · ${z.description}",
+                                            color = colors.textMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { onUninstallZip(z) }) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Eliminar", tint = Color(0xFFEF4444))
+                                    }
+                                }
+                            }
+                        }
+                        items(installedExtensions, key = { it.id }) { ext ->
+                            Surface(
+                                onClick = { onOpenExtension(ext) }, shape = RoundedCornerShape(18.dp), color = colors.surface,
+                                border = BorderStroke(1.2.dp, colors.border), modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Rounded.Extension, contentDescription = null, tint = colors.primaryBlue)
