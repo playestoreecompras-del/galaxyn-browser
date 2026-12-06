@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.URLUtil
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 import org.mozilla.geckoview.*
 import java.io.File
 
@@ -22,6 +24,28 @@ internal data class PendingExtensionPrompt(
 internal object GalaxynEngine {
     const val CLEANER_ID = "searchcleaner@galaxyn.browser"
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var cachedRuntime: GeckoRuntime? = null
+
+    fun initBuiltInBridge(context: Context, runtime: GeckoRuntime) {
+        cachedRuntime = runtime
+        val appCtx = context.applicationContext
+        runtime.webExtensionController.ensureBuiltIn("resource://android/assets/galaxyn_search/", CLEANER_ID)
+            .then({ ext ->
+                ext?.setMessageDelegate(object : WebExtension.MessageDelegate {
+                    override fun onMessage(
+                        nativeApp: String,
+                        message: Any,
+                        sender: WebExtension.MessageSender
+                    ): GeckoResult<Any> {
+                        val url = (message as? JSONObject)?.optString("url") ?: ""
+                        val (css, js) = GalaxynZipStore.collectScriptsForUrl(appCtx, url)
+                        val out = JSONObject().put("css", JSONArray(css)).put("js", JSONArray(js))
+                        return GeckoResult.fromValue(out)
+                    }
+                }, "galaxyn")
+                GeckoResult.fromValue(Unit)
+            }, { _ -> GeckoResult.fromValue(Unit) })
+    }
 
     fun displayUrlOrQuery(url: String, currentShown: String = ""): String {
         val uri = Uri.parse(url)
@@ -52,6 +76,7 @@ internal object GalaxynEngine {
     }
 
     fun applyRuntimeSettings(runtime: GeckoRuntime, sessions: Map<Long, GeckoSession>, s: GalaxynSettings) {
+        cachedRuntime = runtime
         runtime.settings.allowInsecureConnections =
             if (s.httpsOnly) GeckoRuntimeSettings.HTTPS_ONLY else GeckoRuntimeSettings.ALLOW_ALL
         runtime.settings.preferredColorScheme =
@@ -71,6 +96,7 @@ internal object GalaxynEngine {
         onFullScreenChanged: (Boolean) -> Unit,
         onDownloadStarted: (Long, String, String) -> Unit
     ): GeckoSession {
+        cachedRuntime = runtime
         val sessionSettings = GeckoSessionSettings.Builder()
             .usePrivateMode(isIncognito)
             .useTrackingProtection(trackingProtection)
@@ -166,6 +192,13 @@ internal object GalaxynEngine {
         onActionReady: (String, WebExtension.Action) -> Unit,
         onOpenPopup: (String, GeckoSession) -> Unit
     ) {
+        fun buildPopupSession(extName: String): GeckoSession {
+            val pop = GeckoSession()
+            cachedRuntime?.let { pop.open(it) }
+            mainHandler.post { onOpenPopup(extName, pop) }
+            return pop
+        }
+
         val delegate = object : WebExtension.ActionDelegate {
             override fun onBrowserAction(extension: WebExtension, s: GeckoSession?, action: WebExtension.Action) {
                 mainHandler.post { onActionReady(extension.id, action) }
@@ -173,10 +206,11 @@ internal object GalaxynEngine {
             override fun onPageAction(extension: WebExtension, s: GeckoSession?, action: WebExtension.Action) {
                 mainHandler.post { onActionReady(extension.id, action) }
             }
+            override fun onTogglePopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession> {
+                return GeckoResult.fromValue(buildPopupSession(extension.metaData.name ?: "Extensión"))
+            }
             override fun onOpenPopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession> {
-                val popupSession = GeckoSession()
-                mainHandler.post { onOpenPopup(extension.metaData.name ?: "Extensión", popupSession) }
-                return GeckoResult.fromValue(popupSession)
+                return GeckoResult.fromValue(buildPopupSession(extension.metaData.name ?: "Extensión"))
             }
         }
         ext.setActionDelegate(delegate)
@@ -194,8 +228,14 @@ internal object GalaxynEngine {
                 }
                 GeckoResult.fromValue(Unit)
             }, { _ ->
+                val zipItem = try { GalaxynZipStore.installZip(context, uri) } catch (_: Exception) { null }
                 mainHandler.post {
-                    Toast.makeText(context, "No se pudo instalar: el archivo requiere firma válida (.xpi)", Toast.LENGTH_LONG).show()
+                    if (zipItem != null) {
+                        Toast.makeText(context, "¡${zipItem.name} (.zip) cargada!", Toast.LENGTH_SHORT).show()
+                        onDone()
+                    } else {
+                        Toast.makeText(context, "El archivo no es un .xpi válido ni contiene manifest.json", Toast.LENGTH_LONG).show()
+                    }
                 }
                 GeckoResult.fromValue(Unit)
             })
@@ -222,6 +262,7 @@ internal object GalaxynEngine {
     }
 
     fun refreshExtensions(runtime: GeckoRuntime, onLoaded: (List<WebExtension>) -> Unit) {
+        cachedRuntime = runtime
         runtime.webExtensionController.list().then({ list ->
             mainHandler.post { onLoaded((list ?: emptyList()).filter { it.id != CLEANER_ID }) }
             GeckoResult.fromValue(Unit)
