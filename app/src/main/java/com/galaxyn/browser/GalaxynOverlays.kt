@@ -41,6 +41,7 @@ internal fun GalaxynAllOverlays(
     downloads: List<DownloadItem>,
     settings: GalaxynSettings,
     installedExtensions: List<WebExtension>,
+    zipExtensions: List<ZipExtensionItem>,
     extensionActions: Map<String, WebExtension.Action>,
     popupExtension: Pair<String, GeckoSession>?,
     pendingPrompt: PendingExtensionPrompt?,
@@ -64,7 +65,9 @@ internal fun GalaxynAllOverlays(
     onSettingsChanged: (GalaxynSettings) -> Unit,
     onRefreshExtensions: () -> Unit,
     onPickLocalExtension: () -> Unit,
+    onOpenPopupSession: (String, GeckoSession) -> Unit,
     onClosePopup: () -> Unit,
+    onUninstallZip: (ZipExtensionItem) -> Unit,
     onClearPrompt: () -> Unit,
     onOpenFindBar: () -> Unit,
     onSetOverlay: (String, Boolean) -> Unit
@@ -76,7 +79,7 @@ internal fun GalaxynAllOverlays(
         val isBookmarked = bookmarks.any { it.url == activeTab.url }
         ThreeDotsMenuOverlay(
             colors = colors, isHome = activeTab.isHome, isBookmarked = isBookmarked, isDesktopMode = activeTab.desktopMode,
-            extensionCount = installedExtensions.size, onDismiss = { onSetOverlay("menu", false) },
+            extensionCount = installedExtensions.size + zipExtensions.size, onDismiss = { onSetOverlay("menu", false) },
             onToggleBookmark = {
                 if (!activeTab.isHome && activeTab.url.isNotBlank()) {
                     onBookmarksChanged(storage.toggleBookmark(activeTab.url, activeTab.title))
@@ -112,7 +115,10 @@ internal fun GalaxynAllOverlays(
 
     AnimatedVisibility(visible = showStore) {
         GalaxynStoreOverlay(
-            colors = colors, installedExtensions = installedExtensions, onClose = { onSetOverlay("store", false) },
+            colors = colors,
+            installedExtensions = installedExtensions,
+            zipExtensions = zipExtensions,
+            onClose = { onSetOverlay("store", false) },
             onInstallAddon = { addon ->
                 Toast.makeText(context, "Descargando ${addon.name}...", Toast.LENGTH_SHORT).show()
                 runtime.webExtensionController.install(addon.xpiUrl, null).then({ ext ->
@@ -125,11 +131,32 @@ internal fun GalaxynAllOverlays(
             },
             onOpenExtension = { ext ->
                 val action = extensionActions[ext.id]
+                val optUrl = ext.metaData.optionsPageUrl
                 if (action != null) {
                     onSetOverlay("store", false)
-                    action.click()
+                    ui.postDelayed({ action.click() }, 90)
+                } else if (!optUrl.isNullOrBlank()) {
+                    val pop = GeckoSession().apply {
+                        open(runtime)
+                        load(GeckoSession.Loader().uri(optUrl))
+                    }
+                    onSetOverlay("store", false)
+                    onOpenPopupSession(ext.metaData.name ?: "Extensión", pop)
                 } else {
                     Toast.makeText(context, "Esta extensión actúa en segundo plano (sin ventana emergente)", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onOpenZipExtension = { zipExt ->
+                if (zipExt.popupPath.isBlank()) {
+                    Toast.makeText(context, "Esta extensión ZIP actúa automáticamente en las páginas", Toast.LENGTH_SHORT).show()
+                } else {
+                    val url = ZipPopupServer.startForExtension(zipExt, activeTab?.url ?: "", activeTab?.title ?: "")
+                    val pop = GeckoSession().apply {
+                        open(runtime)
+                        load(GeckoSession.Loader().uri(url))
+                    }
+                    onSetOverlay("store", false)
+                    onOpenPopupSession(zipExt.name, pop)
                 }
             },
             onPickLocalFile = onPickLocalExtension,
@@ -138,7 +165,8 @@ internal fun GalaxynAllOverlays(
                     ui.post { Toast.makeText(context, "Extensión eliminada", Toast.LENGTH_SHORT).show(); onRefreshExtensions() }
                     GeckoResult.fromValue(Unit)
                 }, { _ -> GeckoResult.fromValue(Unit) })
-            }
+            },
+            onUninstallZip = onUninstallZip
         )
     }
 
