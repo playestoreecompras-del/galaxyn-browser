@@ -1,0 +1,17 @@
+.sp-header,
+header.header,
+[data-testid="header-logo"],
+a.logo,
+.logo,
+#logo,
+[aria-label="Google"],
+.app-promo,
+.download-banner,
+.promo-banner,
+#gb,
+.Fh5dkb {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  overflow: hidden !important;
+}
