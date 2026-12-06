@@ -1,17 +1,26 @@
-.sp-header,
-header.header,
-[data-testid="header-logo"],
-a.logo,
-.logo,
+a[href="/"],
+a[aria-label*="Startpage" i],
+svg[aria-label*="Startpage" i],
+img[alt*="Startpage" i],
+[class*="logo" i],
+[data-testid*="logo" i],
+button[aria-label*="menu" i],
+button[aria-label*="Menu" i],
+footer,
+[class*="footer" i],
+[id*="footer" i],
+[data-testid*="footer" i],
+[class*="feedback" i],
 #logo,
 [aria-label="Google"],
 .app-promo,
 .download-banner,
 .promo-banner,
-#gb,
-.Fh5dkb {
+#gb {
   display: none !important;
   visibility: hidden !important;
   height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
   overflow: hidden !important;
 }
